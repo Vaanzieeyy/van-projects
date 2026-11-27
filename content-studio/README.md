@@ -1,0 +1,55 @@
+# Metaverse Koper Content Studio
+
+Aplikasi kerja untuk meriset topik, menyusun konten, menetapkan tugas produksi, dan mencatat hasil aktual dalam satu alur. Data awal berisi 155 rencana konten Desember 2026 untuk TikTok, Instagram, Shopee, Google Business, dan website.
+
+## Jalankan
+
+Gunakan Node.js 24. Dari folder aplikasi, jalankan `npm start` lalu buka http://localhost:3000 pada komputer yang menjalankan server. Tidak ada paket yang perlu dipasang.
+
+Versi satu file dengan penyimpanan di browser dapat dibuat dengan `node build-offline.mjs`. Buka HTML tersebut di Chrome, Edge, atau Firefox dari folder tetap supaya penyimpanan lokal dapat digunakan kembali. Versi satu file menyimpan perubahan per browser dan per lokasi file, sedangkan versi server menggunakan data bersama di satu instans aplikasi.
+
+## Alur kerja
+
+1. Di **Riset**, buat hipotesis, isi sumber, dan catat temuan. Klik **Buat konten** dari editor riset untuk membawa relasinya ke brief.
+2. Di **Kalender**, tentukan tanggal, format, platform, hook, CTA, PIC, dan KPI. Ubah status dari **Ide** sampai **Tayang** sesuai progres.
+3. Vanza membuka **Tugas** atau **Strategi Marketing**, klik **Tugaskan ke Reva**, lalu isi tenggat dan instruksi. Reva dapat memperbarui status serta mengirim laporan hasil.
+4. Di **Performa**, isi hasil aktual dan catat sumber serta periode pelaporannya. ROAS adalah omzet dibagi biaya iklan untuk entri dengan kedua angka. KPI utama dapat dicatat per konten termasuk metrik seperti simpan, bagikan, atau waktu tonton dalam satuan yang dijelaskan dalam catatan.
+5. Klik **Ekspor CSV** untuk mengunduh seluruh kalender dan hasil per konten.
+
+Materi awal adalah rancangan. Status jadwal dan tenggat adalah contoh alur produksi. Konfirmasi periode, SKU, dan syarat voucher BYEBYE2026 sebelum publikasi. Laporan TikTok, Meta, marketplace, dan website dimasukkan manual. Data contoh tidak menyertakan hasil aktual.
+
+## Penyimpanan dan akses
+
+Server menyimpan perubahan di `data/studio.json`. Gunakan `CONTENT_STUDIO_DATA` untuk memilih direktori penyimpanan dan `PORT` untuk memilih port. Jika menjalankan server untuk tim, tempatkan di belakang akses privat atau gateway dengan autentikasi. Aplikasi membedakan akses Vanza dan Reva di server. Integrasi akun iklan belum tersedia.
+
+## Kalender lima konten per hari
+
+Paket Desember 2026 berisi 155 konten. Slot WIB yang digunakan adalah 09.00 untuk interaksi, 11.30 untuk edukasi, 14.00 untuk sketsa humor, 17.00 untuk demo produk, dan 20.00 untuk konten lanjutan atau konversi. Jadwal dapat diubah sesuai hasil dan kapasitas tim. Filter **Humor** di Kalender menampilkan 31 sketsa. Pada data versi awal, jadwal baru ditambahkan tanpa menimpa judul, laporan, atau keputusan pengguna atas entri lama.
+
+## Deploy ke Vercel
+
+1. Buat proyek Vercel dengan folder ini sebagai root. Gunakan Node.js 24. Folder `public` berisi aset frontend dan `api/studio.js` melayani API serta halaman awal.
+2. Hubungkan satu database Upstash Redis melalui Vercel Marketplace atau sediakan kredensial REST dari database yang sudah ada. Set `UPSTASH_REDIS_REST_URL` dan `UPSTASH_REDIS_REST_TOKEN` per environment. Nama variabel `KV_REST_API_URL` dan `KV_REST_API_TOKEN` juga didukung. Untuk memisahkan data Preview dan Production bila keduanya menggunakan database yang sama, atur nilai `CONTENT_STUDIO_REDIS_KEY` yang berbeda.
+3. Set `STUDIO_VANZA_PASSWORD` dan `STUDIO_REVA_PASSWORD` pada Environment Variables proyek, masing-masing minimal 16 karakter dan berbeda. Nama pengguna login adalah `vanza` dan `reva`. Setelah login pertama, hash password bersalt dan role disimpan di database. Sesi menggunakan cookie HttpOnly. Untuk rotasi password, ubah kedua variabel password sesuai kebutuhan dan naikkan nilai `STUDIO_ACCOUNT_REVISION`, lalu redeploy. Sesi lama akan dibatalkan.
+4. Jalankan deployment Production dari dashboard atau `npx vercel deploy --prod`. Cek dashboard dan coba satu perubahan dari dua browser. Layanan server menyimpan data tim di Redis dan menguji perubahan bersamaan agar penyimpanan dari satu permintaan tidak menimpa perubahan permintaan lain.
+
+Penyimpanan lokal dan Redis menggunakan data awal yang sama. Versi HTML menggunakan penyimpanan browser; versi Vercel menggunakan Redis bersama. Data aktual dari platform iklan tetap diisi manual di versi ini.
+
+
+## Akses Vanza dan Reva
+
+- **Vanza**, Head of Sales Marketing & Creative, dapat memberi tugas kepada Reva, mengedit instruksi dan tenggat, serta mengelola kalender strategi privat. Menu **Laporan VIP** menampilkan tugas yang dilaporkan selesai oleh Reva, ringkasan hasil, tautan bukti jika tersedia, waktu penyelesaian (WIB), dan laporan performa Reva.
+- **Reva**, Digital Marketing, adalah PIC konten dan tugas awal. Reva bisa memperbarui status dan hasil tugasnya serta mencatat performa kontennya. Untuk menandai tugas selesai, isi ringkasan hasil. Nama pelapor dan waktu dicatat oleh server.
+- **Demo lokal** dapat dijalankan tanpa password pada localhost. Pilih **Peran demo** untuk mencoba kedua tampilan. Versi HTML menyimpan data pada browser. Login terpisah menggunakan server yang dikonfigurasi dengan kedua password.
+- Jika mencoba dua akun pada server yang sama, klik **Keluar** sebelum berganti akun, atau gunakan dua profil browser.
+
+
+## Kalender strategi marketing
+
+Vanza mengakses kalender strategi melalui **Strategi Marketing**. Pilih Desember 2026 atau bulan 2027 dan gunakan filter kategori. Setiap momentum memuat tujuan, channel, KPI, tanggal mulai persiapan, dan langkah kerja yang dapat diubah. Klik **Tugaskan ke Reva** dari detail momentum untuk membawa instruksi dan tanggal persiapan ke form tugas.
+
+Kalender memuat 81 momentum dari sheet **Master Calendar** pada `Calendar Marketing Indonesia 2027.xlsx`. Nama peringatan, kategori, peluang, catatan, dan sumber mengikuti workbook. Sumber eksternal yang dicatat dalam workbook belum diverifikasi ulang dalam proyek ini. Sepuluh momentum Desember 2026 dipetakan dari content plan Metaverse Koper dan brief brand. Jadwal promo marketplace tetap perlu dikonfirmasi di Seller Center.
+
+## Impor dari van-projects
+
+Pada proyek Vercel yang terhubung ke `Vaanzieeyy/van-projects`, pilih `content-studio` sebagai **Root Directory**. Kode aplikasi tersedia di branch `video-download`. Pilih branch tersebut sebagai **Production Branch** bila ingin menggunakannya untuk deployment produksi. Atur variabel database dan password melalui dashboard Vercel.

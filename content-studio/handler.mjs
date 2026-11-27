@@ -1,0 +1,79 @@
+import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { applyChange, workspaceState } from './state.mjs';
+import { accountAuth } from './auth.mjs';
+
+function fail(message,status=400) {
+  return Object.assign(new Error(message),{status});
+}
+async function body(request) {
+  let raw = '';
+  if (typeof request.body === 'string') raw = request.body;
+  else if (request.body !== undefined) raw = JSON.stringify(request.body);
+  else {
+    for await (const chunk of request) {
+      raw += chunk;
+      if (raw.length > 32768) throw fail('Data terlalu besar.',413);
+    }
+  }
+  if (raw.length > 32768) throw fail('Data terlalu besar.',413);
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw fail('Format data tidak valid.');
+  }
+}
+
+const html = new URL('./public/index.html',import.meta.url);
+
+export function studioHandler({store, requirePassword=false, passwords={}, staticResponse}) {
+  const auth=accountAuth({store,passwords,requirePassword,accountRevision:process.env.STUDIO_ACCOUNT_REVISION || '1'});
+  return async (req,res) => {
+    const send = (status,data,headers={}) => res.writeHead(status,{
+      'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...headers
+    }).end(JSON.stringify(data));
+    try {
+      const url = new URL(req.url,'http://localhost');
+      const studioPath = url.searchParams.get('studioPath') ?? req.query?.studioPath;
+      const path = url.pathname === '/api/studio'
+        ? (typeof studioPath === 'string' ? '/api/'+studioPath : '/')
+        : url.pathname;
+      if (path.startsWith('/api/')) {
+        if (req.method !== 'GET' && req.headers['x-content-studio'] !== '1') throw fail('Permintaan perubahan tidak valid.',403);
+        if (path==='/api/session' && req.method==='GET') return send(200,{profile:await auth.profile(req),demo:auth.demo});
+        if (path==='/api/login' && req.method==='POST') {
+          const login=await auth.login(req,await body(req));
+          return send(200,{profile:login.profile},{'Set-Cookie':login.cookie});
+        }
+        if (path==='/api/logout' && req.method==='POST') return send(200,{ok:true},{'Set-Cookie':await auth.logout(req)});
+        const viewer=await auth.profile(req);
+        if (!viewer) throw fail('Silakan masuk terlebih dahulu.',401);
+        if (path==='/api/state' && req.method==='GET') {
+          const db=await store().get();
+          const profile=auth.profileIn(req,db);
+          if (!profile) throw fail('Sesi berakhir. Silakan masuk lagi.',401);
+          return send(200,workspaceState(db,profile,auth.demo));
+        }
+        const input = ['POST','PUT'].includes(req.method) ? await body(req) : null;
+        const id = randomUUID();
+        const result = await store().change(db=>{
+          const profile=auth.profileIn(req,db);
+          if (!profile) throw fail('Sesi berakhir. Silakan masuk lagi.',401);
+          return applyChange(db,path,req.method,input,()=>id,profile);
+        });
+        return send(req.method === 'POST' ? 201 : 200,result);
+      }
+      if (req.method !== 'GET' && req.method !== 'HEAD') throw fail('Metode tidak tersedia.',405);
+      if (path === '/' || path === '/index.html') {
+        const document = await readFile(html);
+        return res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}).end(req.method==='HEAD'?undefined:document);
+      }
+      if (staticResponse) return await staticResponse(path,req,res);
+      throw fail('Halaman tidak ditemukan.',404);
+    } catch (error) {
+      const status = error.status || (error.code === 'ENOENT' ? 404 : 500);
+      if (status === 500) console.error('Content Studio request failed:',error.name);
+      if (!res.headersSent) send(status,{error:status===500?'Permintaan gagal. Coba lagi.':status===404&&!error.status?'Halaman tidak ditemukan.':error.message});
+    }
+  };
+}

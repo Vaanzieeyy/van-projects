@@ -1,0 +1,68 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "outputDirectory": "public",
+  "functions": {
+    "api/studio.js": {
+      "includeFiles": "public/index.html"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/api/studio"
+    },
+    {
+      "source": "/index.html",
+      "destination": "/api/studio"
+    },
+    {
+      "source": "/api/state",
+      "destination": "/api/studio?studioPath=state"
+    },
+    {
+      "source": "/api/content",
+      "destination": "/api/studio?studioPath=content"
+    },
+    {
+      "source": "/api/content/:id/metrics",
+      "destination": "/api/studio?studioPath=content/:id/metrics"
+    },
+    {
+      "source": "/api/content/:id",
+      "destination": "/api/studio?studioPath=content/:id"
+    },
+    {
+      "source": "/api/tasks",
+      "destination": "/api/studio?studioPath=tasks"
+    },
+    {
+      "source": "/api/tasks/:id",
+      "destination": "/api/studio?studioPath=tasks/:id"
+    },
+    {
+      "source": "/api/research",
+      "destination": "/api/studio?studioPath=research"
+    },
+    {
+      "source": "/api/research/:id",
+      "destination": "/api/studio?studioPath=research/:id"
+    },
+    {
+      "source": "/api/session",
+      "destination": "/api/studio?studioPath=session"
+    },
+    {
+      "source": "/api/login",
+      "destination": "/api/studio?studioPath=login"
+    },
+    {
+      "source": "/api/logout",
+      "destination": "/api/studio?studioPath=logout"
+    },
+    {
+      "source": "/api/marketing/:id",
+      "destination": "/api/studio?studioPath=marketing/:id"
+    }
+  ]
+}

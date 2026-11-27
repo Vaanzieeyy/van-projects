@@ -1,0 +1,31 @@
+import { readFile, writeFile } from 'node:fs/promises';
+
+const read = (file,encoding) => readFile(new URL(file,import.meta.url),encoding);
+const [template,css,client,plan,events,marketing,seed,state,hero,logo] = await Promise.all([
+  read('./public/index.html','utf8'),read('./public/studio.css','utf8'),
+  read('./public/studio.js','utf8'),read('./daily-plan.mjs','utf8'),read('./marketing-events.mjs','utf8'),read('./marketing-plan.mjs','utf8'),read('./seed.mjs','utf8'),read('./state.mjs','utf8'),
+  read('./public/hero.webp'),read('./public/logo.png')
+]);
+const store = `
+const storageKey = 'metaverse-content-studio-v1';
+globalThis.contentStudioLocal = async (path, method, payload, role) => {
+  const saved = localStorage.getItem(storageKey);
+  const db = saved === null ? structuredClone(seed) : upgradeState(JSON.parse(saved),seed);
+  const profile = role === 'reva' ? profiles.reva : profiles.vanza;
+  if (path === '/api/state' && method === 'GET') return workspaceState(db,profile,true);
+  const item = applyChange(db, path, method, payload, () =>
+    globalThis.crypto.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now(),profile);
+  localStorage.setItem(storageKey, JSON.stringify(db));
+  return item;
+};
+`;
+const html = template
+  .replace('href="/studio.css"', 'href="data:text/css,"')
+  .replace('<link rel="stylesheet" href="data:text/css,">', () =>
+    '<style>'+css.replace(/^@import[^\n]+\n/,'').replaceAll('/hero.webp','data:image/webp;base64,'+hero.toString('base64'))+'</style>')
+  .replaceAll('src="/logo.png"','src="data:image/png;base64,'+logo.toString('base64')+'"')
+  .replace('<script src="/studio.js" type="module"></script>','')
+  .replace('</body>',()=>'<script>(()=>{'+plan.replace('export const dailyPlan','const dailyPlan')+events.replace('export const importedEvents','const importedEvents')+
+    marketing.replace(/^import[^\n]+\n/gm,'').replace('export const marketingPlan','const marketingPlan')+seed.replace(/^import[^\n]+\n/gm,'').replace('export const seed','const seed')+
+    state.replaceAll('export function ','function ').replace('export const profiles','const profiles')+store+'})();</script><script>'+client+'</script></body>');
+await writeFile(process.argv[2] || 'Metaverse-Koper-Content-Studio.html',html);
