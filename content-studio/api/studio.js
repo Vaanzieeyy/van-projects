@@ -3,7 +3,7 @@ import { redisStore } from '../stores.mjs';
 
 let storage;
 export default studioHandler({
-  requirePassword:true,
+  secureCookie:true,
   passwords:{vanza:process.env.STUDIO_VANZA_PASSWORD,reva:process.env.STUDIO_REVA_PASSWORD},
   store:()=>storage ??= redisStore({
     url:process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL,

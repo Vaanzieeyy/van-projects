@@ -26,8 +26,8 @@ async function body(request) {
 
 const html = new URL('./public/index.html',import.meta.url);
 
-export function studioHandler({store, requirePassword=false, passwords={}, staticResponse}) {
-  const auth=accountAuth({store,passwords,requirePassword,accountRevision:process.env.STUDIO_ACCOUNT_REVISION || '1'});
+export function studioHandler({store, secureCookie=false, passwords={}, staticResponse}) {
+  const auth=accountAuth({store,passwords,secureCookie,accountRevision:process.env.STUDIO_ACCOUNT_REVISION || '1'});
   return async (req,res) => {
     const send = (status,data,headers={}) => res.writeHead(status,{
       'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...headers
@@ -40,7 +40,7 @@ export function studioHandler({store, requirePassword=false, passwords={}, stati
         : url.pathname;
       if (path.startsWith('/api/')) {
         if (req.method !== 'GET' && req.headers['x-content-studio'] !== '1') throw fail('Permintaan perubahan tidak valid.',403);
-        if (path==='/api/session' && req.method==='GET') return send(200,{profile:await auth.profile(req),demo:auth.demo});
+        if (path==='/api/session' && req.method==='GET') return send(200,{profile:await auth.profile(req),demo:false});
         if (path==='/api/login' && req.method==='POST') {
           const login=await auth.login(req,await body(req));
           return send(200,{profile:login.profile},{'Set-Cookie':login.cookie});
@@ -52,7 +52,7 @@ export function studioHandler({store, requirePassword=false, passwords={}, stati
           const db=await store().get();
           const profile=auth.profileIn(req,db);
           if (!profile) throw fail('Sesi berakhir. Silakan masuk lagi.',401);
-          return send(200,workspaceState(db,profile,auth.demo));
+          return send(200,workspaceState(db,profile,false));
         }
         const input = ['POST','PUT'].includes(req.method) ? await body(req) : null;
         const id = randomUUID();

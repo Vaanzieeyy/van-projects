@@ -23,9 +23,9 @@ async function mutate(action) {
   const operation = queue.then(async () => {
     const next = structuredClone(state);
     const result = action(next);
-    await mkdir(dataDir, {recursive:true});
+    await mkdir(dataDir, {recursive:true,mode:0o700});
     const temporary = resolve(dataDir, 'studio.tmp');
-    await writeFile(temporary, JSON.stringify(next,null,2));
+    await writeFile(temporary, JSON.stringify(next,null,2), {mode:0o600});
     await rename(temporary,dataFile);
     state = next;
     return result;
@@ -36,7 +36,7 @@ async function mutate(action) {
 const host = process.env.HOST || '127.0.0.1';
 const server = createServer(studioHandler({
   store:()=>({get:()=>state,change:mutate}),
-  requirePassword:!['127.0.0.1','::1','localhost'].includes(host),
+  secureCookie:!['127.0.0.1','::1','localhost'].includes(host),
   passwords:{vanza:process.env.STUDIO_VANZA_PASSWORD,reva:process.env.STUDIO_REVA_PASSWORD},
   async staticResponse(path,req,res) {
     const file = resolve(publicDir,'.'+decodeURIComponent(path));

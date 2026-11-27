@@ -4,7 +4,7 @@ Aplikasi kerja untuk meriset topik, menyusun konten, menetapkan tugas produksi, 
 
 ## Jalankan
 
-Gunakan Node.js 24. Dari folder aplikasi, jalankan `npm start` lalu buka http://localhost:3000 pada komputer yang menjalankan server. Tidak ada paket yang perlu dipasang.
+Gunakan Node.js 24. Pada inisialisasi pertama, sediakan `STUDIO_VANZA_PASSWORD` dan `STUDIO_REVA_PASSWORD` melalui environment privat. Dari folder aplikasi, jalankan `npm start` lalu buka http://localhost:3000 pada komputer yang menjalankan server. Tidak ada paket yang perlu dipasang.
 
 Versi satu file dengan penyimpanan di browser dapat dibuat dengan `node build-offline.mjs`. Buka HTML tersebut di Chrome, Edge, atau Firefox dari folder tetap supaya penyimpanan lokal dapat digunakan kembali. Versi satu file menyimpan perubahan per browser dan per lokasi file, sedangkan versi server menggunakan data bersama di satu instans aplikasi.
 
@@ -30,7 +30,7 @@ Paket Desember 2026 berisi 155 konten. Slot WIB yang digunakan adalah 09.00 untu
 
 1. Buat proyek Vercel dengan folder ini sebagai root. Gunakan Node.js 24. Folder `public` berisi aset frontend dan `api/studio.js` melayani API serta halaman awal.
 2. Hubungkan satu database Upstash Redis melalui Vercel Marketplace atau sediakan kredensial REST dari database yang sudah ada. Set `UPSTASH_REDIS_REST_URL` dan `UPSTASH_REDIS_REST_TOKEN` per environment. Nama variabel `KV_REST_API_URL` dan `KV_REST_API_TOKEN` juga didukung. Untuk memisahkan data Preview dan Production bila keduanya menggunakan database yang sama, atur nilai `CONTENT_STUDIO_REDIS_KEY` yang berbeda.
-3. Set `STUDIO_VANZA_PASSWORD` dan `STUDIO_REVA_PASSWORD` pada Environment Variables proyek, masing-masing minimal 16 karakter dan berbeda. Nama pengguna login adalah `vanza` dan `reva`. Setelah login pertama, hash password bersalt dan role disimpan di database. Sesi menggunakan cookie HttpOnly. Untuk rotasi password, ubah kedua variabel password sesuai kebutuhan dan naikkan nilai `STUDIO_ACCOUNT_REVISION`, lalu redeploy. Sesi lama akan dibatalkan.
+3. Set `STUDIO_VANZA_PASSWORD` dan `STUDIO_REVA_PASSWORD` pada Environment Variables proyek, masing-masing 16–512 karakter. Nama pengguna login adalah `Vanza` dan `Reva` (huruf besar/kecil diterima). Setiap akun memiliki salt, hash, dan role sendiri, termasuk ketika password awalnya sama. Siapa pun yang mengetahui password bersama dapat masuk dengan kedua nama pengguna. Setelah login pertama, hash password bersalt dan role disimpan di database. Sesi menggunakan cookie HttpOnly. Untuk rotasi password, ubah kedua variabel password sesuai kebutuhan dan naikkan nilai `STUDIO_ACCOUNT_REVISION`, lalu redeploy. Sesi lama akan dibatalkan.
 4. Jalankan deployment Production dari dashboard atau `npx vercel deploy --prod`. Cek dashboard dan coba satu perubahan dari dua browser. Layanan server menyimpan data tim di Redis dan menguji perubahan bersamaan agar penyimpanan dari satu permintaan tidak menimpa perubahan permintaan lain.
 
 Penyimpanan lokal dan Redis menggunakan data awal yang sama. Versi HTML menggunakan penyimpanan browser; versi Vercel menggunakan Redis bersama. Data aktual dari platform iklan tetap diisi manual di versi ini.
@@ -40,7 +40,7 @@ Penyimpanan lokal dan Redis menggunakan data awal yang sama. Versi HTML mengguna
 
 - **Vanza**, Head of Sales Marketing & Creative, dapat memberi tugas kepada Reva, mengedit instruksi dan tenggat, serta mengelola kalender strategi privat. Menu **Laporan VIP** menampilkan tugas yang dilaporkan selesai oleh Reva, ringkasan hasil, tautan bukti jika tersedia, waktu penyelesaian (WIB), dan laporan performa Reva.
 - **Reva**, Digital Marketing, adalah PIC konten dan tugas awal. Reva bisa memperbarui status dan hasil tugasnya serta mencatat performa kontennya. Untuk menandai tugas selesai, isi ringkasan hasil. Nama pelapor dan waktu dicatat oleh server.
-- **Demo lokal** dapat dijalankan tanpa password pada localhost. Pilih **Peran demo** untuk mencoba kedua tampilan. Versi HTML menyimpan data pada browser. Login terpisah menggunakan server yang dikonfigurasi dengan kedua password.
+- **Demo HTML offline** memiliki pemilih **Peran demo** dan menggunakan penyimpanan browser sendiri. Panel server mewajibkan login, termasuk di localhost. Setelah inisialisasi, login menggunakan hash di database privat.
 - Jika mencoba dua akun pada server yang sama, klik **Keluar** sebelum berganti akun, atau gunakan dua profil browser.
 
 

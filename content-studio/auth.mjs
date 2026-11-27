@@ -11,10 +11,9 @@ const safeUser = id => Object.hasOwn(profiles,id);
 const tokenFrom = req => /(?:^|;\s*)studio_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
 const error = (message,status) => Object.assign(new Error(message),{status});
 
-export function accountAuth({store,passwords={},requirePassword=false,accountRevision='1'}) {
-  const demo = !requirePassword && Object.values(passwords).every(value=>!value);
+export function accountAuth({store,passwords={},secureCookie=false,accountRevision='1'}) {
   const cookie = (value,maxAge) => [
-    cookieName+'='+value,'Path=/','HttpOnly','SameSite=Strict','Max-Age='+maxAge,...(requirePassword?['Secure']:[])
+    cookieName+'='+value,'Path=/','HttpOnly','SameSite=Strict','Max-Age='+maxAge,...(secureCookie?['Secure']:[])
   ].join('; ');
   let provisioned;
   async function provision() {
@@ -23,7 +22,7 @@ export function accountAuth({store,passwords={},requirePassword=false,accountRev
       const db=await store().get();
       if (db.accountRevision===accountRevision && Object.keys(profiles).every(id=>db.accounts?.[id]?.passwordHash)) return;
       const configured=Object.values(profiles).map(p=>passwords[p.id] || '');
-      if (configured.some(value=>value.length<16) || new Set(configured).size!==configured.length) {
+      if (configured.some(value=>value.length<16 || value.length>512)) {
         throw error('Password akun Vanza dan Reva belum dikonfigurasi.',503);
       }
       const accounts=await Promise.all(Object.values(profiles).map(async profile=>{
@@ -43,7 +42,6 @@ export function accountAuth({store,passwords={},requirePassword=false,accountRev
     try { await operation; } catch (cause) { provisioned=undefined; throw cause; }
   }
   function profileIn(req,db) {
-    if (demo) return req.headers['x-studio-demo-role']==='reva' ? profiles.reva : profiles.vanza;
     const token=tokenFrom(req);
     if (!token || db.accountRevision!==accountRevision) return null;
     const entry=db.sessions?.[hash(token)];
@@ -52,13 +50,11 @@ export function accountAuth({store,passwords={},requirePassword=false,accountRev
     return safeUser(role) ? profiles[role] : null;
   }
   async function profile(req) {
-    if (demo) return profileIn(req,{});
     if (!tokenFrom(req)) return null;
     await provision();
     return profileIn(req,await store().get());
   }
   async function login(req,input) {
-    if (demo) throw error('Login akun tersedia pada versi server terkonfigurasi.',400);
     await provision();
     const user=typeof input?.username==='string' ? input.username.trim().toLowerCase() : '';
     const password=typeof input?.password==='string' && input.password.length<=512 ? input.password : '';
@@ -90,8 +86,8 @@ export function accountAuth({store,passwords={},requirePassword=false,accountRev
   }
   async function logout(req) {
     const token=tokenFrom(req);
-    if (token && !demo) await store().change(db=>{ if (db.sessions) delete db.sessions[hash(token)]; });
+    if (token) await store().change(db=>{ if (db.sessions) delete db.sessions[hash(token)]; });
     return cookie('',0);
   }
-  return {demo,profile,profileIn,login,logout};
+  return {profile,profileIn,login,logout};
 }
