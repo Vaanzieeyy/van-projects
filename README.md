@@ -1,3 +1,9 @@
+## Marketingku v1
+
+Panel marketing Metaverse Koper untuk Vanza dan Reva, dengan login, kalender strategi, penugasan, dan laporan. Paket server mencakup database SQLite yang dibuat saat dijalankan.
+
+[Panduan aplikasi](./content-studio/README.md) · [Unduh Marketingku v1](./content-studio/downloads/Marketingku-v1.zip?raw=true)
+
 # Promo Metaverse — Travelling
 
 [Download video MP4](./Metaverse-Promo.mp4?raw=true)

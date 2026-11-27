@@ -1,12 +1,18 @@
-# Metaverse Koper Content Studio
+# Marketingku v1 · Metaverse Koper
 
 Aplikasi kerja untuk meriset topik, menyusun konten, menetapkan tugas produksi, dan mencatat hasil aktual dalam satu alur. Data awal berisi 155 rencana konten Desember 2026 untuk TikTok, Instagram, Shopee, Google Business, dan website.
 
-## Jalankan
+## Jalankan aplikasi dan database dari satu repo
 
-Gunakan Node.js 24. Pada inisialisasi pertama, sediakan `STUDIO_VANZA_PASSWORD` dan `STUDIO_REVA_PASSWORD` melalui environment privat. Dari folder aplikasi, jalankan `npm start` lalu buka http://localhost:3000 pada komputer yang menjalankan server. Tidak ada paket yang perlu dipasang.
+Gunakan Node.js 24. Dari folder `content-studio` di repo, atau folder aplikasi hasil ekstraksi ZIP, jalankan satu perintah di terminal.
 
-Versi satu file dengan penyimpanan di browser dapat dibuat dengan `node build-offline.mjs`. Buka HTML tersebut di Chrome, Edge, atau Firefox dari folder tetap supaya penyimpanan lokal dapat digunakan kembali. Versi satu file menyimpan perubahan per browser dan per lokasi file, sedangkan versi server menggunakan data bersama di satu instans aplikasi.
+```sh
+npm start
+```
+
+Pada instalasi baru, terminal meminta password untuk **Vanza** dan **Reva** masing-masing dua kali. Ketikan disembunyikan. Gunakan 16–512 karakter. Server menyiapkan akun, kalender, dan database SQLite sebelum panel dibuka di **http://localhost:3000**. Pada pemakaian berikutnya jalankan perintah yang sama. Untuk proses tanpa terminal interaktif, isi kedua variabel password di environment privat atau file `.env` dalam folder aplikasi saat inisialisasi pertama.
+
+**Unduhan** · [Paket Marketingku v1 dengan server dan SQLite](./downloads/Marketingku-v1.zip?raw=true)
 
 ## Alur kerja
 
@@ -20,7 +26,9 @@ Materi awal adalah rancangan. Status jadwal dan tenggat adalah contoh alur produ
 
 ## Penyimpanan dan akses
 
-Server menyimpan perubahan di `data/studio.json`. Gunakan `CONTENT_STUDIO_DATA` untuk memilih direktori penyimpanan dan `PORT` untuk memilih port. Jika menjalankan server untuk tim, tempatkan di belakang akses privat atau gateway dengan autentikasi. Aplikasi membedakan akses Vanza dan Reva di server. Integrasi akun iklan belum tersedia.
+Akun tersimpan di tabel `accounts` dengan salt dan hash scrypt per pengguna. Database `data/marketingku.sqlite` juga menyimpan tugas, laporan, kalender, dan sesi. Untuk berpindah komputer, hentikan server lalu salin direktori `data` melalui media privat. Arahkan `CONTENT_STUDIO_DATA` ke direktori persisten saat menjalankan aplikasi pada server sendiri. Akses tim melalui HTTPS di belakang reverse proxy dan gunakan `HOST` dan `PORT` untuk menentukan alamat server.
+
+Jika direktori data lama berisi `studio.json`, startup pertama mengimpor akun, tugas, laporan, dan sesi ke SQLite dalam satu transaksi. Database SQLite yang sudah terisi digunakan pada setiap startup berikutnya. Data privat berada di luar Git dan paket ZIP.
 
 ## Kalender lima konten per hari
 
@@ -28,8 +36,10 @@ Paket Desember 2026 berisi 155 konten. Slot WIB yang digunakan adalah 09.00 untu
 
 ## Deploy ke Vercel
 
-1. Buat proyek Vercel dengan folder ini sebagai root. Gunakan Node.js 24. Folder `public` berisi aset frontend dan `api/studio.js` melayani API serta halaman awal.
-2. Hubungkan satu database Upstash Redis melalui Vercel Marketplace atau sediakan kredensial REST dari database yang sudah ada. Set `UPSTASH_REDIS_REST_URL` dan `UPSTASH_REDIS_REST_TOKEN` per environment. Nama variabel `KV_REST_API_URL` dan `KV_REST_API_TOKEN` juga didukung. Untuk memisahkan data Preview dan Production bila keduanya menggunakan database yang sama, atur nilai `CONTENT_STUDIO_REDIS_KEY` yang berbeda.
+Vercel Functions memerlukan database persisten lintas instans. Deployment yang sudah terhubung ke Redis memakai data tim yang sama setelah pembaruan aplikasi.
+
+1. Pada proyek GitHub yang sudah terhubung, gunakan branch `video-download` dan Root Directory `content-studio`. Gunakan Node.js 24. Folder `public` berisi aset frontend dan `api/studio.js` melayani API serta halaman awal.
+2. Di proyek yang sama, buka **Storage → Connect Database** lalu hubungkan satu database Upstash Redis melalui Vercel Marketplace atau sediakan kredensial REST dari database yang sudah ada. Set `UPSTASH_REDIS_REST_URL` dan `UPSTASH_REDIS_REST_TOKEN` per environment. Nama variabel `KV_REST_API_URL` dan `KV_REST_API_TOKEN` juga didukung. Untuk memisahkan data Preview dan Production bila keduanya menggunakan database yang sama, atur nilai `CONTENT_STUDIO_REDIS_KEY` yang berbeda.
 3. Set `STUDIO_VANZA_PASSWORD` dan `STUDIO_REVA_PASSWORD` pada Environment Variables proyek, masing-masing 16–512 karakter. Nama pengguna login adalah `Vanza` dan `Reva` (huruf besar/kecil diterima). Setiap akun memiliki salt, hash, dan role sendiri, termasuk ketika password awalnya sama. Siapa pun yang mengetahui password bersama dapat masuk dengan kedua nama pengguna. Setelah login pertama, hash password bersalt dan role disimpan di database. Sesi menggunakan cookie HttpOnly. Untuk rotasi password, ubah kedua variabel password sesuai kebutuhan dan naikkan nilai `STUDIO_ACCOUNT_REVISION`, lalu redeploy. Sesi lama akan dibatalkan.
 4. Jalankan deployment Production dari dashboard atau `npx vercel deploy --prod`. Cek dashboard dan coba satu perubahan dari dua browser. Layanan server menyimpan data tim di Redis dan menguji perubahan bersamaan agar penyimpanan dari satu permintaan tidak menimpa perubahan permintaan lain.
 
@@ -49,7 +59,3 @@ Penyimpanan lokal dan Redis menggunakan data awal yang sama. Versi HTML mengguna
 Vanza mengakses kalender strategi melalui **Strategi Marketing**. Pilih Desember 2026 atau bulan 2027 dan gunakan filter kategori. Setiap momentum memuat tujuan, channel, KPI, tanggal mulai persiapan, dan langkah kerja yang dapat diubah. Klik **Tugaskan ke Reva** dari detail momentum untuk membawa instruksi dan tanggal persiapan ke form tugas.
 
 Kalender memuat 81 momentum dari sheet **Master Calendar** pada `Calendar Marketing Indonesia 2027.xlsx`. Nama peringatan, kategori, peluang, catatan, dan sumber mengikuti workbook. Sumber eksternal yang dicatat dalam workbook belum diverifikasi ulang dalam proyek ini. Sepuluh momentum Desember 2026 dipetakan dari content plan Metaverse Koper dan brief brand. Jadwal promo marketplace tetap perlu dikonfirmasi di Seller Center.
-
-## Impor dari van-projects
-
-Pada proyek Vercel yang terhubung ke `Vaanzieeyy/van-projects`, pilih `content-studio` sebagai **Root Directory**. Kode aplikasi tersedia di branch `video-download`. Pilih branch tersebut sebagai **Production Branch** bila ingin menggunakannya untuk deployment produksi. Atur variabel database dan password melalui dashboard Vercel.

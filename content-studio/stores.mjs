@@ -2,8 +2,8 @@ import { seed } from './seed.mjs';
 import { upgradeState } from './state.mjs';
 
 export function redisStore({ url, token, key = 'metaverse:content-studio:v1' }) {
-  if (!url || !token || new URL(url).protocol !== 'https:') {
-    throw Object.assign(new Error('Konfigurasi penyimpanan belum lengkap.'),{status:503});
+  if (!url || !token || !URL.canParse(url) || new URL(url).protocol !== 'https:') {
+    throw Object.assign(new Error('Database belum terhubung. Admin perlu menghubungkan Upstash Redis di Vercel, mengatur URL REST HTTPS dan token untuk deployment ini, lalu melakukan redeploy.'),{status:503});
   }
   async function command(...args) {
     const response = await fetch(url,{

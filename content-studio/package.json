@@ -1,10 +1,11 @@
 {
-  "name": "metaverse-content-studio",
+  "name": "marketingku-v1",
   "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node server.mjs"
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "test": "node --test"
   },
   "engines": {
     "node": "24.x"

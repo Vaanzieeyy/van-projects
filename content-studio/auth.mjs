@@ -89,5 +89,5 @@ export function accountAuth({store,passwords={},secureCookie=false,accountRevisi
     if (token) await store().change(db=>{ if (db.sessions) delete db.sessions[hash(token)]; });
     return cookie('',0);
   }
-  return {profile,profileIn,login,logout};
+  return {profile,profileIn,login,logout,provision};
 }
