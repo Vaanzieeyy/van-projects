@@ -1,3 +1,4 @@
+import { clientAddress, logEvent } from './audit.mjs';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { profiles } from './state.mjs';
@@ -63,7 +64,7 @@ export function accountAuth({store,passwords={},secureCookie=false,accountRevisi
     if (safeUser(user)) await provision(user);
     const database=await store().get();
     const account=safeUser(user) ? database.accounts[user] : null;
-    const address=req.headers['x-vercel-forwarded-for'] || req.socket?.remoteAddress || 'unknown';
+    const address=clientAddress(req) || 'unknown';
     const key=hash(String(address).split(',')[0]+':'+(safeUser(user)?user:'unknown'));
     const now=Date.now();
     if ((database.loginAttempts?.[key]?.until || 0)>now && database.loginAttempts[key].count>=8) throw error('Terlalu banyak percobaan. Coba lagi nanti.',429);
@@ -83,6 +84,7 @@ export function accountAuth({store,passwords={},secureCookie=false,accountRevisi
       const entries=Object.entries(db.sessions || {}).filter(([,entry])=>entry.expires>now).slice(-63);
       db.sessions=Object.fromEntries(entries);
       db.sessions[hash(token)]={user,expires:now+sessionDuration};
+      logEvent(db,profiles[account.role],req,'Masuk');
       if (db.loginAttempts) delete db.loginAttempts[key];
     });
     return {profile:profiles[account.role],cookie:cookie(token,sessionDuration/1000)};

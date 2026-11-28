@@ -209,3 +209,20 @@ dialog::backdrop{background:#101e3a80}
 @media(max-width:550px){.sidebar nav{justify-content:flex-start;overflow-x:auto}.sidebar .nav-link{min-width:48px}.post-grid .post-card{height:100%}.social-layout .panel-head{flex-wrap:wrap}.sidebar{padding-bottom:max(4px,env(safe-area-inset-bottom))}}
 .sort-tools{margin:10px 0;color:var(--muted);font-size:12px}.sort-tools select{max-width:100%;padding:6px;border:1px solid var(--line);border-radius:6px;background:white;color:var(--ink);margin-left:5px}.post-rate small{display:block;margin-top:4px;color:#416051}.post-body .button{margin-top:3px}
 @media(max-width:550px){.research-tabs{flex-wrap:nowrap;overflow-x:auto;gap:13px;scrollbar-width:thin}.research-tabs button{white-space:nowrap}.brand-rail{display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:center}.brand-rail h2{margin:0;padding:0 4px}.brand-rail .brand-strip{grid-column:1/-1;grid-row:2}.brand-rail .manage-brands{grid-column:2;grid-row:1;margin:0;border:0;min-height:28px;padding:2px 5px}.brand-profile{margin-bottom:9px;padding-bottom:10px}.social-panel .post-cover{min-height:125px}}
+
+.workspace-banner{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);overflow:hidden;border:1px solid var(--line);border-radius:16px;background:#fbfaf8;margin-bottom:20px}
+.banner-copy{align-self:center;padding:clamp(20px,3.2vw,44px)}
+.banner-copy small{font-size:12px;color:#505f71;font-weight:650}
+.banner-copy h2{font-size:clamp(24px,2.7vw,38px);letter-spacing:-.045em;line-height:1.12;margin:8px 0 12px}
+.banner-copy p{max-width:48ch;color:#38485d;line-height:1.65;font-size:14px}
+.banner-copy .button{margin-top:18px}
+.collection-photo{background:#acabb0 url('/koleksi-koper.webp') center / contain no-repeat;aspect-ratio:3/2;align-self:center}
+.direct-feed{max-width:780px;margin:0 auto 2rem}
+.feed-controls,.feed-source,.stream-post header,.stream-post footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.feed-controls{border-bottom:1px solid var(--line);padding:0 0 12px}
+.feed-platforms{display:flex;gap:5px}.feed-platforms button{padding:9px 15px;border-radius:22px;background:white;border:1px solid var(--line);color:#374963;font:inherit;cursor:pointer}.feed-platforms [aria-pressed=true]{background:#152940;color:white}
+.feed-source{padding:17px 0}.feed-source small{display:block;margin:3px 0;color:#536274}
+.stream-post{background:white;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:14px}.stream-post header,.stream-post p,.stream-post footer{padding:13px 18px}.stream-post p{white-space:pre-line;overflow-wrap:anywhere}.stream-post time,.stream-post footer{color:#4a5a70;font-size:12px}.stream-photo{display:block;width:100%;height:auto;max-height:65vh;object-fit:contain;background:#eef1f3}
+@media(max-width:650px){.workspace-banner{grid-template-columns:1fr}.collection-photo{width:100%}.banner-copy{padding:20px}.sidebar nav{overflow-x:auto;justify-content:flex-start}.nav-link{min-width:48px;flex-shrink:0}}
+@media(max-width:550px){.breadcrumb{min-width:0}.breadcrumb>span{display:none}.breadcrumb>b{display:none}.breadcrumb strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top-actions{flex-shrink:0}}
+.workflow-links{display:flex;flex-wrap:wrap;gap:5px 16px;margin:0 0 20px;padding:10px 0;border-bottom:1px solid var(--line)}.workflow-links a{display:inline-flex;align-items:center;gap:6px;color:#294866;font-weight:600;font-size:13px;min-height:32px}.workflow-links svg{width:14px;height:14px}

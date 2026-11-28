@@ -46,9 +46,15 @@ Vercel Functions memerlukan database persisten lintas instans. Deployment yang s
 Penyimpanan lokal dan Redis menggunakan data awal yang sama. Versi HTML menggunakan penyimpanan browser; versi Vercel menggunakan Redis bersama. Data aktual dari platform iklan tetap diisi manual di versi ini.
 
 
+## Alur kerja tim
+
+Dari beranda, buka Feed untuk memeriksa contoh unggahan, susun brief dan jadwal di Kalender, lalu bagikan pekerjaan melalui Tugas. Tracker konten menghubungkan setiap judul dengan PIC, tahap produksi, tugas, dan hasil. Buka Performa untuk mencatat atau menyinkronkan metrik.
+
+Di versi server, menu Log aktivitas khusus Vanza menampilkan login berhasil, akses ruang kerja, serta perubahan yang tersimpan. Server mengambil identitas dari sesi. Di Vercel, IP diambil dari header platform. Server mandiri memakai alamat koneksi langsung sehingga proxy dapat terlihat sebagai IP pengguna. Riwayat menampilkan hingga 500 peristiwa selama 30 hari. Catatan lama dibersihkan saat aktivitas berikutnya disimpan. Akses berulang dengan akun dan IP yang sama dirangkum selama sepuluh menit. Aktivitas sebelum fitur dipasang tidak tersedia.
+
 ## Akses Vanza dan Reva
 
-- **Vanza**, Head of Sales Marketing & Creative, dapat memberi tugas kepada Reva, mengedit instruksi dan tenggat, serta mengelola kalender strategi privat. Menu **Laporan VIP** menampilkan tugas yang dilaporkan selesai oleh Reva, ringkasan hasil, tautan bukti jika tersedia, waktu penyelesaian (WIB), dan laporan performa Reva.
+- **Vanza**, Head of Sales Marketing & Creative, mengelola riset, seluruh konten, tugas, strategi, dan laporan performa. Saat Vanza mengedit konten, PIC tetap sama kecuali diganti di kolom PIC. Menu **Laporan VIP** menampilkan tugas yang dilaporkan selesai oleh Reva, ringkasan hasil, tautan bukti jika tersedia, waktu penyelesaian (WIB), dan laporan performa Reva.
 - **Reva**, Digital Marketing, adalah PIC konten dan tugas awal. Reva bisa memperbarui status dan hasil tugasnya serta mencatat performa kontennya. Untuk menandai tugas selesai, isi ringkasan hasil. Nama pelapor dan waktu dicatat oleh server.
 - **Demo HTML offline** memiliki pemilih **Peran demo** dan menggunakan penyimpanan browser sendiri. Panel server mewajibkan login, termasuk di localhost. Setelah inisialisasi, login menggunakan hash di database privat.
 - Jika mencoba dua akun pada server yang sama, klik **Keluar** sebelum berganti akun, atau gunakan dua profil browser.

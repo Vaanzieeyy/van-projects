@@ -1,3 +1,4 @@
+import { logEvent, recentEvents } from './audit.mjs';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { applyChange, workspaceState } from './state.mjs';
@@ -34,7 +35,7 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
   const auth=accountAuth({store,passwords,secureCookie,accountRevision:process.env.STUDIO_ACCOUNT_REVISION || '1'});
   return async (req,res) => {
     const send = (status,data,headers={}) => res.writeHead(status,{
-      'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...headers
+      'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers
     }).end(JSON.stringify(data));
     try {
       const url = new URL(req.url,'http://localhost');
@@ -62,7 +63,7 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
           if (!viewer.canEdit) throw fail('Sinkronisasi hanya tersedia untuk PIC konten.',403);
           const {id,mediaId}=await body(req) || {};
           const current=await store().get();
-          const item=current.content.find(c=>c.id===id && c.owner===viewer.name);
+          const item=current.content.find(c=>c.id===id && (viewer.canAssign || c.owner===viewer.name));
           if (!item || item.status!=='Tayang') throw fail('Pilih konten tayang milik Anda.');
           const started=new Date().toISOString();
           const expected=item.tracking?.mediaId??null;
@@ -70,10 +71,13 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
           const result=await store().change(db=>{
             const user=auth.profileIn(req,db);
             const row=db.content.find(c=>c.id===id);
-            if (!user?.canEdit || !row || row.owner!==user.name) throw fail('Akses sinkronisasi berakhir.',403);
+            if (!user?.canEdit || !row || (!user.canAssign && row.owner!==user.name)) throw fail('Akses sinkronisasi berakhir.',403);
             if (row.channel!==item.channel || row.status!=='Tayang') throw fail('Data konten telah berubah.',409);
             if (db.content.some(c=>c.id!==id && c.tracking?.platform===row.channel && c.tracking.mediaId===mediaId)) throw fail('Unggahan sudah terhubung ke konten lain.',409);
-            return recordSnapshot(row,mediaId,values,started,expected);
+            const previous=row.tracking;
+            const snapshot=recordSnapshot(row,mediaId,values,started,expected);
+            if(snapshot!==previous) logEvent(db,user,req,'Sinkronisasi metrik',{group:'content',target:row.id,title:row.title});
+            return snapshot;
           });
           return send(200,result);
         }
@@ -81,18 +85,37 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
         if (path==='/api/trends/tiktok' && req.method==='POST') {
           return send(200,await trends.tiktok((await body(req))?.url));
         }
-        if (path==='/api/state' && req.method==='GET') {
+        if(path==='/api/activity' && req.method==='GET'){
+          if(!viewer.canAssign)throw fail('Riwayat aktivitas hanya tersedia untuk Vanza.',403);
           const db=await store().get();
-          const profile=auth.profileIn(req,db);
-          if (!profile) throw fail('Sesi berakhir. Silakan masuk lagi.',401);
-          return send(200,workspaceState(db,profile,false));
+          if(!auth.profileIn(req,db)?.canAssign)throw fail('Akses ditolak.',403);
+          return send(200,{events:recentEvents(db).reverse()});
+        }
+        if(path==='/api/state' && req.method==='GET'){
+          const workspace=await store().change(db=>{
+            const profile=auth.profileIn(req,db);
+            if(!profile)throw fail('Sesi berakhir. Silakan masuk lagi.',401);
+            logEvent(db,profile,req,'Akses ruang kerja');
+            return workspaceState(db,profile,false);
+          });
+          return send(200,workspace);
         }
         const input = ['POST','PUT'].includes(req.method) ? await body(req) : null;
         const id = randomUUID();
         const result = await store().change(db=>{
           const profile=auth.profileIn(req,db);
           if (!profile) throw fail('Sesi berakhir. Silakan masuk lagi.',401);
-          return applyChange(db,path,req.method,input,()=>id,profile);
+          const [, ,group,target,mode]=path.split('/');
+          const previous=group==='competitors'
+            ? db.competitors?.find(item=>item.name.toLowerCase()===String(input?.name??'').trim().toLowerCase())
+            : Array.isArray(db[group]) && db[group].find(item=>item.id===target);
+          const title=previous?.title || previous?.name;
+          const status=previous?.status;
+          const updated=applyChange(db,path,req.method,input,()=>id,profile);
+          const action=mode==='metrics'?'Catat metrik':req.method==='DELETE'?'Hapus':previous?'Ubah':'Buat';
+          logEvent(db,profile,req,action,{group,target:target||updated.id,title:String(updated.title||updated.name||title||'').slice(0,200),
+            ...(status && updated.status && status!==updated.status?{before:status,after:updated.status}:{})});
+          return updated;
         });
         return send(req.method === 'POST' ? 201 : 200,result);
       }

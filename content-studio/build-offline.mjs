@@ -1,10 +1,10 @@
 import { readFile, writeFile } from 'node:fs/promises';
 
 const read = (file,encoding) => readFile(new URL(file,import.meta.url),encoding);
-const [template,css,client,plan,events,marketing,seed,state,hero,logo] = await Promise.all([
+const [template,css,client,plan,events,marketing,seed,state,hero,logo,collection] = await Promise.all([
   read('./public/index.html','utf8'),read('./public/studio.css','utf8'),
   read('./public/studio.js','utf8'),read('./daily-plan.mjs','utf8'),read('./marketing-events.mjs','utf8'),read('./marketing-plan.mjs','utf8'),read('./seed.mjs','utf8'),read('./state.mjs','utf8'),
-  read('./public/hero.webp'),read('./public/logo.png')
+  read('./public/hero.webp'),read('./public/logo.png'),read('./public/koleksi-koper.webp')
 ]);
 const store = `
 const storageKey = 'metaverse-content-studio-v1';
@@ -22,7 +22,7 @@ globalThis.contentStudioLocal = async (path, method, payload, role) => {
 const html = template
   .replace('href="/studio.css"', 'href="data:text/css,"')
   .replace('<link rel="stylesheet" href="data:text/css,">', () =>
-    '<style>'+css.replace(/^@import[^\n]+\n/,'').replaceAll('/hero.webp','data:image/webp;base64,'+hero.toString('base64'))+'</style>')
+    '<style>'+css.replaceAll('/koleksi-koper.webp','data:image/webp;base64,'+collection.toString('base64')).replace(/^@import[^\n]+\n/,'').replaceAll('/hero.webp','data:image/webp;base64,'+hero.toString('base64'))+'</style>')
   .replaceAll('src="/logo.png"','src="data:image/png;base64,'+logo.toString('base64')+'"')
   .replace('<script src="/studio.js" type="module"></script>','')
   .replace('</body>',()=>'<script>(()=>{'+plan.replace('export const dailyPlan','const dailyPlan')+events.replace('export const importedEvents','const importedEvents')+

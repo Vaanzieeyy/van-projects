@@ -95,6 +95,10 @@
     {
       "source": "/api/release",
       "destination": "/api/studio?studioPath=release"
+    },
+    {
+      "source": "/api/activity",
+      "destination": "/api/studio?studioPath=activity"
     }
   ]
 }

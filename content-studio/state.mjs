@@ -21,7 +21,7 @@ function clean(group,input,db) {
   return item;
 }
 export const profiles = {
-  vanza:{id:'vanza',name:'Vanza',title:'Head of Sales Marketing & Creative',canEdit:false,canAssign:true},
+  vanza:{id:'vanza',name:'Vanza',title:'Head of Sales Marketing & Creative',canEdit:true,canAssign:true},
   reva:{id:'reva',name:'Reva',title:'Digital Marketing',canEdit:true}
 };
 
@@ -32,8 +32,8 @@ export function workspaceState(db, profile, demo) {
     profile,demo,
     competitors:db.competitors ?? starterCompetitors,
     research:db.research,
-    content:profile.canEdit ? db.content.filter(own) : db.content,
-    tasks:profile.canEdit ? db.tasks.filter(own) : db.tasks,
+    content:profile.canAssign ? db.content : db.content.filter(own),
+    tasks:profile.canAssign ? db.tasks : db.tasks.filter(own),
     marketing:profile.canAssign ? db.marketing : []
   };
 }
@@ -44,12 +44,17 @@ const str = value => String(value ?? '').trim().slice(0,2000);
 
 function changeTask(db, item, method, input, createId, profile) {
   if (profile.canAssign) {
+    if(method==='DELETE'){db.tasks.splice(db.tasks.indexOf(item),1);return {ok:true};}
     if (!['POST','PUT'].includes(method)) throw fail('Gunakan perubahan penugasan untuk mengelola tugas.',405);
     const assignment=clean('tasks',input,db);
     if (assignment.strategyId && !db.marketing.some(event=>event.id===assignment.strategyId)) throw fail('Momentum tidak ditemukan.');
-    if (assignment.contentId && !db.content.some(content=>content.id===assignment.contentId && content.owner==='Reva')) throw fail('Pilih konten yang ditugaskan kepada Reva.');
     const {title,contentId,due,instructions,strategyId}=assignment;
     const details={title,contentId,due,instructions,strategyId,owner:'Reva'};
+    if(item && input.status!==undefined){
+      if(!taskPhases.includes(input.status))throw fail('Status tugas tidak valid.');
+      Object.assign(details,{status:input.status,result:str(input.result??item.result),evidence:str(input.evidence??item.evidence)});
+      completeTask(details,item,profile);
+    }
     if (item) return Object.assign(item,details,{assignedBy:item.assignedBy || profile.name,assignedAt:item.assignedAt || new Date().toISOString()});
     const task={...details,id:createId(),status:'Terbuka',assignedBy:profile.name,assignedAt:new Date().toISOString()};
     db.tasks.push(task);
@@ -113,10 +118,13 @@ export function applyChange(db, path, method, input, createId, profile) {
   if (group==='tasks') return changeTask(db,item,method,input,createId,profile);
   if (group==='marketing') return changeStrategy(item,method,input,profile);
   if (!profile.canEdit) throw fail('Akses VIP hanya untuk meninjau konten dan laporan.',403);
-  if (item && group!=='research' && item.owner!==profile.name) throw fail('Data ini tidak ditugaskan kepada Anda.',403);
+  if (item && group!=='research' && !profile.canAssign && item.owner!==profile.name) throw fail('Data ini tidak ditugaskan kepada Anda.',403);
   const changes = () => {
     const updated = clean(group,input,db);
-    if (group!=='research') updated.owner=profile.name;
+    if(group==='content'){
+      updated.owner=profile.canAssign ? (input.owner || item?.owner || 'Reva') : profile.name;
+      if(!Object.values(profiles).some(p=>p.name===updated.owner))throw fail('Pilih PIC tim yang terdaftar.');
+    }
     return updated;
   };
   if (method === 'POST') {

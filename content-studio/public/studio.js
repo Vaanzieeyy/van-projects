@@ -11,11 +11,14 @@ const paths = {
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
 const pages = {
   dashboard:{title:'Dashboard',icon:'dashboard',description:'Pantau rencana konten, progres produksi, dan hasil kampanye.'},
+  feed:{title:'Feed',icon:'search'},
   riset:{title:'Riset',icon:'search',description:'Dokumentasikan sumber, temuan, dan hipotesis sebelum membuat brief.'},
   kalender:{title:'Kalender',icon:'calendar',description:'Atur jadwal tayang, platform, dan brief setiap konten.'},
   tugas:{title:'Tugas',icon:'tasks',description:'Lihat penugasan, tenggat, instruksi, dan progres Reva.'},
   strategi:{title:'Strategi Marketing',icon:'calendar',description:'Petakan momentum, target, channel, KPI, dan tugas Reva.'},
   vip:{title:'Laporan VIP',icon:'spark',description:'Tinjau tugas selesai dan laporan performa yang dikirim oleh Reva.'},
+  tracker:{title:'Tracker konten',icon:'tasks'},
+  aktivitas:{title:'Log aktivitas',icon:'bars'},
   performa:{title:'Performa',icon:'bars',description:'Catat hasil aktual per konten dari laporan platform atau website.'}
 };
 const channels = ['Instagram','TikTok','YouTube','Website','Shopee','Tokopedia','Google Business'];
@@ -42,7 +45,7 @@ let db;
 const demoRole = document.querySelector('#demo-role');
 const editable = () => Boolean(db?.profile?.canEdit);
 const assignable = () => Boolean(db?.profile?.canAssign);
-const privatePage = name => ['vip','strategi'].includes(name);
+const privatePage = name => ['vip','strategi','aktivitas'].includes(name);
 const loginPanel = document.querySelector('#login-panel');
 const loginForm = document.querySelector('#login-form');
 const logoutButton = document.querySelector('#logout');
@@ -178,8 +181,9 @@ function dashboard() {
   const deadlines = sorted(db.tasks,'due').filter(i=>i.status!=='Selesai');
   const analytics = projectStats();
   return heading('Dashboard Konten','Ruang kerja tim marketing Metaverse Koper.',editable()?button('Konten baru','content'):`<a class="button primary" href="#vip">${icon('spark')} Laporan VIP</a>`) +
-    `${recommendationPanel()}<section class="hero" aria-label="Rencana kampanye akhir tahun"><div><small>Rencana kampanye · Desember 2026</small><h2>Perjalanan Akhir Tahun</h2><p>Lima konten per hari, dari tips dan sketsa humor hingga demo produk dan promo BYEBYE2026.</p><a class="button" href="#kalender">Lihat kalender ${icon('right')}</a></div></section>
-     <section class="stats" aria-label="Ringkasan">
+    `<section class="workspace-banner" aria-labelledby="banner-title"><div class="banner-copy"><small>Metaverse Koper</small><h2 id="banner-title">Ruang kerja marketing</h2><p>Dari ide konten sampai hasil kampanye, semua pekerjaan tim tercatat di sini. Vanza membagi tugas dan meninjau hasilnya. Reva mengatur jadwal tayang, memperbarui progres, dan mencatat performa tiap unggahan.</p><a class="button" href="#tracker">Buka tracker konten ${icon('right')}</a></div><div class="collection-photo" role="img" aria-label="Empat koper Metaverse berwarna navy, hitam, abu-abu, dan merah muda"></div></section>
+     <nav class="workflow-links" aria-label="Alur kerja marketing">${[['feed','Riset kompetitor'],['kalender','Jadwal konten'],['tugas','Penugasan'],['tracker','Progres konten'],['performa','Evaluasi hasil']].map(([route,label])=>`<a href="#${route}">${label} ${icon('right')}</a>`).join('')}</nav>
+     ${recommendationPanel()}<section class="stats" aria-label="Ringkasan">
        ${stat('Rencana konten',number.format(db.content.length),'Seluruh konten terdaftar','calendar')}
        ${stat('Dalam produksi',number.format(db.content.filter(i=>['Produksi','Review'].includes(i.status)).length),'Produksi dan review','spark','violet')}
        ${stat('Tugas aktif',number.format(deadlines.length),'Menunggu atau dikerjakan','tasks','amber')}
@@ -282,6 +286,65 @@ function tiktokPanel() {
     <div aria-live="polite">${tiktokMessage?'<p class="feed-notice">'+esc(tiktokMessage)+'</p>':''}
     ${tiktokVideo?`<div class="video-reference"><a class="trend-title" target="_blank" rel="noopener noreferrer" href="${esc(tiktokVideo.url)}">${esc(tiktokVideo.title)}</a><p>Kreator · ${esc(tiktokVideo.detail)}</p>${editable()?'<button class="button" data-tiktok-save>Jadikan riset</button>':''}</div>`:''}</div></aside>`;
 }
+
+const feed={platform:'TikTok',brand:'',result:null,message:'',pending:false,checked:0,generation:0};
+function resetFeed(){
+  Object.assign(feed,{result:null,message:'',pending:false,checked:0,generation:feed.generation+1});
+}
+function feedQuery(){
+  const brand=db.competitors.find(b=>b.id===feed.brand);
+  const handle=brand?.[feed.platform];
+  const keyword=handle || (brand?brand.name+' koper':'koper');
+  return {platform:feed.platform,mode:handle?'account':'keyword',keyword,days:7};
+}
+function sourceLink({platform,mode,keyword}){
+  const term=encodeURIComponent(keyword);
+  if(platform==='TikTok')return mode==='account'?'https://www.tiktok.com/@'+term:'https://www.tiktok.com/search?q='+term;
+  return mode==='account'?'https://www.instagram.com/'+term+'/':'https://www.instagram.com/explore/tags/'+encodeURIComponent(keyword.replace(/\s+/g,''))+'/';
+}
+function feedPage(){
+  return heading('Feed kompetitor','Ikuti unggahan tentang koper atau pilih brand yang sedang diriset.')+
+    `<section class="direct-feed"><div class="feed-controls"><div class="feed-platforms" role="group" aria-label="Platform">${['TikTok','Instagram'].map(p=>`<button type="button" data-feed-platform="${p}" aria-pressed="${feed.platform===p}">${p}</button>`).join('')}</div>
+    <select id="feed-brand" aria-label="Brand kompetitor">${options([['','Topik koper'],...db.competitors.map(b=>[b.id,b.name])],feed.brand)}</select></div>
+    <div id="feed-stream">${feedStream()}</div></section>`;
+}
+function feedStream(){
+  const q=feedQuery(),r=feed.result;
+  const source=`<a class="text-link" href="${esc(sourceLink(q))}" target="_blank" rel="noopener noreferrer">Buka ${q.mode==='account'?'profil':'pencarian'} di ${q.platform} ↗</a>`;
+  const note=db.demo?'Buka platform untuk melihat unggahan terbaru dari versi offline.':feed.message;
+  const rows=[...(r?.rows||[])].sort((a,b)=>b.date-a.date);
+  return `<div class="feed-source"><div><strong>${esc(q.mode==='account'?'@'+q.keyword:q.keyword)}</strong><small>${r?'Diambil '+completedDate(r.fetchedAt):'Sumber · '+q.platform}</small></div>${source}</div>
+  ${note?`<p role="status" class="feed-notice">${esc(note)}</p>`:''}
+  ${r?`<p class="social-caption">${q.platform==='Instagram' && q.mode==='keyword'?'Pilihan unggahan teratas dari hashtag Instagram. ':''}Urutan terbaru dari hasil yang dikembalikan platform dalam tujuh hari terakhir.</p>`:''}
+  ${r && !rows.length?'<p class="empty">Sumber tidak mengembalikan unggahan untuk tujuh hari terakhir.</p>':''}
+  ${rows.map(v=>`<article class="stream-post"><header><strong>${esc(v.author?'@'+v.author:q.platform)}</strong><time datetime="${esc(v.publishedAt)}">${completedDate(v.publishedAt)}</time></header>
+  ${v.image?`<a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka unggahan asli"><img class="stream-photo" src="${esc(v.image)}" alt="" loading="lazy" referrerpolicy="no-referrer"></a>`:''}
+  <p>${esc(v.title)}</p><footer><span>${[['tayangan',v.views],['suka',v.likes],['komentar',v.comments]].filter(([,n])=>n!=null).map(([label,n])=>number.format(n)+' '+label).join(' · ')}</span><a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">Lihat unggahan ↗</a></footer></article>`).join('')}
+  ${db.demo?'':`<button class="button" data-feed-refresh ${feed.pending?'disabled':''}>${feed.pending?'Memuat unggahan…':'Perbarui feed'}</button>`}`;
+}
+function drawFeed(){
+  const slot=document.querySelector('#feed-stream');
+  if(slot && db)slot.innerHTML=feedStream();
+}
+async function startFeed(force=false){
+  if(!db || db.demo || page()!=='feed' || document.hidden || feed.pending || (!force && Date.now()-feed.checked<60000))return;
+  const gen=feed.generation;
+  feed.pending=true;
+  drawFeed();
+  try{
+    const result=await api('/api/social/search','POST',feedQuery());
+    if(gen!==feed.generation)return;
+    feed.result=result;feed.message='';
+  }catch(error){
+    if(gen!==feed.generation)return;
+    if(error.status===401){showLogin();return;}
+    feed.message=error.status===503?'Feed dalam aplikasi menunggu koneksi '+feed.platform+'. Pencarian di platform bisa dibuka sekarang.':error.message;
+  }finally{
+    if(gen===feed.generation){feed.pending=false;feed.checked=Date.now();drawFeed();}
+  }
+}
+setInterval(()=>startFeed(true),60000);
+document.addEventListener('visibilitychange',()=>startFeed());
 
 const socialView = {brand:'roaming',platform:'TikTok',days:7,keyword:'',sort:'average',auto:true,pending:false,request:null,data:null,error:'',generation:0};
 const metricText = n => n==null?'—':number.format(n);
@@ -478,6 +541,67 @@ const completedDate = value => value ? reportDate.format(new Date(value))+' WIB'
 const safeEvidence = url => /^https?:\/\//i.test(url || '');
 const evidenceLink = url => safeEvidence(url) ? `<a class="text-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Buka bukti ${icon('right')}</a>` : '—';
 
+let trackerStage='',trackerQuery='',auditActor='';
+const entityNames={content:'Konten',tasks:'Tugas',research:'Riset',marketing:'Strategi',competitors:'Kompetitor'};
+function trackerRows(){
+  const tasksByContent=new Map();
+  for(const task of db.tasks){
+    if(!tasksByContent.has(task.contentId))tasksByContent.set(task.contentId,[]);
+    tasksByContent.get(task.contentId).push(task);
+  }
+  const rows=sorted(db.content,'date').filter(item=>(!trackerStage||item.status===trackerStage) && item.title.toLowerCase().includes(trackerQuery.toLowerCase()));
+  return table(['Konten','Tahap','PIC','Tayang','Tugas terkait','Tayangan','Hasil'],rows.map(item=>{
+    const linked=tasksByContent.get(item.id)??[];
+    return [action('content',item.id,item.title)+'<small class="subline">'+text(item.channel)+'</small>',tag(item.status),text(item.owner),briefDate.format(dateObj(item.date)),
+      linked.map(t=>action('tasks',t.id,t.title)+'<small class="subline">'+text(t.status)+'</small>').join('')||'—',
+      metricText(item.tracking?.views??item.metrics?.views),action('metrics',item.id,item.metrics||item.tracking?'Lihat hasil':'Catat hasil')];
+  }),'Tidak ada konten yang cocok dengan filter ini.');
+}
+let trackerLoading=false;
+async function reloadTracker(){
+  if(trackerLoading || !db || db.demo || page()!=='tracker' || document.hidden)return;
+  const current=db;
+  trackerLoading=true;
+  try{
+    const next=await api('/api/state');
+    if(db!==current || page()!=='tracker')return;
+    db=next;
+    document.querySelector('#tracker-rows').innerHTML=trackerRows();
+  }catch(error){
+    if(db===current && page()==='tracker'){
+      if(error.status===401)showLogin();else notify(error.message);
+    }
+  }finally{trackerLoading=false;}
+}
+setInterval(reloadTracker,60000);
+function trackerPage(){
+  return heading('Tracker konten','Telusuri satu konten dari brief, tugas produksi, dan jadwal tayang hingga hasilnya.',db.demo?'':'<button type="button" class="button" data-tracker-refresh>Perbarui data</button>')+
+    `<section class="panel"><div class="toolbar"><label class="form-field"><span>Cari judul</span><input id="tracker-query" type="search" value="${esc(trackerQuery)}"></label>
+    <label class="form-field"><span>Tahap konten</span><select id="tracker-stage">${options(stages,trackerStage,'Semua tahap')}</select></label></div>
+    <div id="tracker-rows">${trackerRows()}</div></section>`;
+}
+function activityPage(){
+  return heading('Log akses dan perubahan','Akun, waktu WIB, dan IP koneksi dicatat saat ruang kerja dibuka atau data diubah.')+
+    `<section class="panel"><div class="toolbar"><label class="form-field"><span>Akun</span><select id="activity-actor" aria-label="Akun">${options(['Vanza','Reva'],auditActor,'Semua akun')}</select></label>
+    <button class="button" type="button" data-activity-refresh>Perbarui log</button></div>
+    <div id="activity-rows" aria-live="polite"></div><p class="social-caption">Maksimal 500 peristiwa dalam 30 hari terakhir. Akses dari akun dan IP yang sama dirangkum per 10 menit. Satu IP bisa digunakan oleh beberapa orang.</p></section>`;
+}
+async function loadActivity(){
+  const slot=document.querySelector('#activity-rows');
+  if(!slot || !assignable())return;
+  if(db.demo){slot.textContent='Log akses tersedia di aplikasi server.';return;}
+  const actor=auditActor;
+  slot.textContent='Memuat riwayat…';
+  try{
+    const {events}=await api('/api/activity');
+    if(!slot.isConnected || actor!==auditActor || !assignable())return;
+    slot.innerHTML=table(['Waktu (WIB)','Akun','Aktivitas','Data','IP koneksi'],events.filter(e=>!actor||e.actor===actor).map(e=>[
+      completedDate(e.at),text(e.actor),text(e.action),e.group?text(entityNames[e.group])+' · '+text(e.title)+
+        (e.before?'<small class="subline">'+text(e.before)+' → '+text(e.after)+'</small>':''):'Ruang kerja',text(e.ip,'Tidak tersedia')
+    ]),'Belum ada peristiwa untuk akun ini.');
+  }catch(error){if(error.status===401)showLogin();else slot.textContent=error.message;}
+}
+
 function vip() {
   const assigned=db.tasks.filter(item=>item.owner==='Reva');
   const completed=assigned.filter(item=>item.status==='Selesai' && item.completedBy==='Reva').sort((a,b)=>(b.completedAt||'').localeCompare(a.completedAt||''));
@@ -516,7 +640,9 @@ function render() {
   }
   document.querySelector('#crumb').textContent=pages[name].title;
   document.querySelector('#nav').innerHTML='<p class="nav-label">Ruang kerja</p>'+Object.entries(pages).filter(([key])=>!privatePage(key)||assignable()).map(([key,value])=>`<a href="#${key}" class="nav-link" aria-label="${value.title}" title="${value.title}" ${key===name?'aria-current="page"':''}>${icon(value.icon)}<span>${value.title}</span></a>`).join('');
-  app.innerHTML=db ? ({dashboard,riset:research,kalender:calendar,tugas:tasks,performa:performance,vip,strategi:marketing}[name])() : '<p class="empty">Data tidak dapat dimuat. Muat ulang halaman untuk mencoba lagi.</p>';
+  app.innerHTML=db ? ({dashboard,tracker:trackerPage,aktivitas:activityPage,feed:feedPage,riset:research,kalender:calendar,tugas:tasks,performa:performance,vip,strategi:marketing}[name])() : '<p class="empty">Data tidak dapat dimuat. Muat ulang halaman untuk mencoba lagi.</p>';
+  if(db && name==='aktivitas')loadActivity();
+  if(db && name==='feed') startFeed();
   if(socialPage() && !db.demo && !platformConfig && !loadingConfig) readPlatformConfig();
   if (db && !db.demo && name==='riset' && researchTab==='tren' && !trendGroups && !trendLoading && !trendError) loadTrends();
 
@@ -539,17 +665,18 @@ function openEditor(kind,id,preset={}) {
     field('date','Tanggal tayang',item.date || month+'-01',{type:'date',required:true})+
     f('time','Jam tayang (WIB)',{type:'time'})+f('channel','Platform',{choices:channels,required:true})+
     f('format','Format',{choices:formats})+f('pillar','Pilar',{choices:pillars})+
-    f('status','Status',{choices:stages})+ownerField(item.owner)+
+    f('status','Status',{choices:stages})+(assignable()?field('owner','PIC',item.owner||'Reva',{choices:['Reva','Vanza']}):ownerField(item.owner))+
     f('researchId','Riset terkait',{choices:db.research.map(i=>[i.id,i.title]),placeholder:'Pilih riset'})+
     f('kpi','KPI utama')+f('hook','Hook',{wide:true})+f('cta','CTA',{wide:true})+f('brief','Brief produksi',{type:'textarea',wide:true})+
     (id && db.tasks.some(i=>i.contentId===id) ? `<p class="dialog-note">Tugas terkait · ${db.tasks.filter(i=>i.contentId===id).map(i=>esc(i.title)).join(' · ')}</p>` : '');
   else if(kind==='tasks') {
     if (assignment) {
       markup=f('title','Nama tugas',{wide:true,required:true})+
-        f('contentId','Konten terkait',{choices:db.content.filter(i=>i.owner==='Reva').map(i=>[i.id,i.title]),placeholder:'Pilih konten',wide:true})+
+        f('contentId','Konten terkait',{choices:db.content.map(i=>[i.id,i.title]),placeholder:'Pilih konten',wide:true})+
         f('strategyId','Momentum strategi',{choices:db.marketing.map(i=>[i.id,i.date+' · '+i.title]),placeholder:'Pilih momentum',wide:true})+
         ownerField('Reva')+f('due','Tenggat',{type:'date',required:true})+
         f('instructions','Instruksi dan hasil yang diharapkan',{type:'textarea',wide:true});
+      if(id)markup+=f('status','Status',{choices:taskStages})+f('result','Ringkasan hasil',{type:'textarea',wide:true})+f('evidence','Tautan bukti',{type:'url',wide:true});
     } else {
       markup=`<p class="dialog-note"><strong>${esc(item.title)}</strong> · ${briefDate.format(dateObj(item.due))}</p>`+
         `<p class="dialog-note">PIC ${text(item.owner)}${item.assignedBy?' · Ditugaskan oleh '+esc(item.assignedBy):''}</p>`+
@@ -557,7 +684,7 @@ function openEditor(kind,id,preset={}) {
         f('status','Status',{choices:taskStages})+
         f('result','Ringkasan hasil',{type:'textarea',wide:true})+f('evidence','Tautan bukti (opsional)',{type:'url',wide:true});
     }
-    if (item.result || item.completedBy) markup+=`<div class="dialog-note instructions"><strong>Laporan Reva</strong><p>${text(item.result)}</p>
+    if (item.result || item.completedBy) markup+=`<div class="dialog-note instructions"><strong>Laporan tugas</strong><p>${text(item.result)}</p>
       <p>Diselesaikan oleh ${text(item.completedBy)} · ${completedDate(item.completedAt)}</p>${item.evidence?evidenceLink(item.evidence):''}</div>`;
     if (!assignment) markup+='<p class="dialog-note">Isi ringkasan hasil sebelum mengubah status menjadi Selesai.</p>';
   }
@@ -579,7 +706,7 @@ function openEditor(kind,id,preset={}) {
   editor.innerHTML=`<form><div class="dialog-head"><h2 id="dialog-title">${title}</h2><button type="button" class="button icon" data-close aria-label="Tutup">${icon('close')}</button></div>
     <fieldset class="dialog-fields" ${canEdit?'':'disabled'}>${markup}<p class="dialog-error" role="alert" hidden></p></fieldset><div class="dialog-footer">
     ${id && ((editable() && kind==='research') || (assignable() && ['content','marketing'].includes(kind))) ? `<button type="button" class="button" data-create-related>${kind==='research'?'Buat konten':'Tugaskan ke Reva'}</button>` : ''}
-    ${editable() && id && ['content','research'].includes(kind)?'<button class="button danger" type="button" data-delete>Hapus</button>':''}<button class="button" type="button" data-close>${canEdit?'Batal':'Tutup detail'}</button>${canEdit?'<button type="submit" class="button primary">Simpan</button>':''}</div></form>`;
+    ${id && (editable() && ['content','research'].includes(kind) || assignable() && kind==='tasks')?'<button class="button danger" type="button" data-delete>Hapus</button>':''}<button class="button" type="button" data-close>${canEdit?'Batal':'Tutup detail'}</button>${canEdit?'<button type="submit" class="button primary">Simpan</button>':''}</div></form>`;
   const form=editor.querySelector('form');
   const path='/api/'+group+(id?'/'+encodeURIComponent(id):'')+(kind==='metrics'?'/metrics':'');
   async function save(method,payload) {
@@ -624,8 +751,11 @@ async function api(path,method='GET',payload) {
   return result;
 }
 function showLogin() {
+  resetFeed();
   resetSocial();
   db=undefined;
+  app.replaceChildren();
+  editor.replaceChildren();
   if(editor.open) editor.close();
   document.body.classList.add('login-visible');
   loginPanel.hidden=false;
@@ -689,6 +819,10 @@ app.addEventListener('click',e=>{
   if(!db) return;
   const target=e.target.closest('button');
   if(!target) return;
+  if(target.hasAttribute('data-tracker-refresh')){reloadTracker();return;}
+  if(target.hasAttribute('data-activity-refresh')){loadActivity();return;}
+  if(target.dataset.feedPlatform){feed.platform=target.dataset.feedPlatform;resetFeed();render();return;}
+  if(target.hasAttribute('data-feed-refresh')){startFeed(true);return;}
   if(target.dataset.researchTab) {resetSocial();researchTab=target.dataset.researchTab;render();return;}
   if(target.dataset.presetQuery){
     socialView.keyword=target.dataset.presetQuery;
@@ -725,6 +859,9 @@ app.addEventListener('click',e=>{
   if('layout' in target.dataset) {tableMode=!tableMode;render();}
 });
 app.addEventListener('change',e=>{
+  if(e.target.id==='tracker-stage'){trackerStage=e.target.value;document.querySelector('#tracker-rows').innerHTML=trackerRows();return;}
+  if(e.target.id==='activity-actor'){auditActor=e.target.value;loadActivity();return;}
+  if(e.target.id==='feed-brand'){feed.brand=e.target.value;resetFeed();render();return;}
   if(e.target.id==='social-sort') {socialView.sort=e.target.value;document.querySelector('#social-results').innerHTML=socialResults();return;}
   if(e.target.id==='social-auto'){socialView.auto=e.target.checked;return;}
   if(e.target.id==='social-platform' || e.target.id==='social-days'){
@@ -736,6 +873,7 @@ app.addEventListener('change',e=>{
   if(e.target.id==='strategy-month' && e.target.value) {strategyMonth=e.target.value;render();}
 });
 app.addEventListener('input',e=>{
+  if(e.target.id==='tracker-query'){trackerQuery=e.target.value;document.querySelector('#tracker-rows').innerHTML=trackerRows();return;}
   if(e.target.closest('#social-search') && e.target.name==='keyword') {
     socialView.keyword=e.target.value;resetSocial();document.querySelector('#social-results').innerHTML=socialResults();return;
   }
@@ -785,5 +923,5 @@ app.addEventListener('submit',async event=>{
 const exportButton=document.querySelector('#export');
 exportButton.innerHTML=icon('download')+' Ekspor CSV';
 exportButton.addEventListener('click',exportCsv);
-window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0);});
+window.addEventListener('hashchange',()=>{resetFeed();render();reloadTracker();window.scrollTo(0,0);});
 refresh().catch(render);
