@@ -44,6 +44,9 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
         : url.pathname;
       if (path.startsWith('/api/')) {
         if (req.method !== 'GET' && req.headers['x-content-studio'] !== '1') throw fail('Permintaan perubahan tidak valid.',403);
+        if (path==='/api/release' && req.method==='GET') {
+          return send(200,{application:'Marketingku v1',environment:process.env.VERCEL_ENV || 'local',revision:process.env.VERCEL_GIT_COMMIT_SHA || null});
+        }
         if (path==='/api/session' && req.method==='GET') return send(200,{profile:await auth.profile(req),demo:false});
         if (path==='/api/login' && req.method==='POST') {
           const login=await auth.login(req,await body(req));

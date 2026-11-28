@@ -91,6 +91,10 @@
     {
       "source": "/api/competitors",
       "destination": "/api/studio?studioPath=competitors"
+    },
+    {
+      "source": "/api/release",
+      "destination": "/api/studio?studioPath=release"
     }
   ]
 }
