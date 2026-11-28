@@ -466,7 +466,8 @@ async function runSocial(input) {
     if(gen!==socialView.generation)return;
     if(error.status===401) {resetSocial();showLogin();return;}
     socialView.error=error.message;
-    if([400,403,429,503].includes(error.status)) {socialView.request=null;socialView.error+=' Klik lagi untuk mencoba setelah masalah teratasi.';}
+    if(error.status===503 && socialView.auto) socialView.error+=' Pencarian akan dicoba lagi otomatis selama tab ini aktif.';
+    if([400,403,429].includes(error.status)) {socialView.request=null;socialView.error+=' Klik lagi untuk mencoba setelah masalah teratasi.';}
   } finally {if(gen===socialView.generation)socialView.pending=false;draw();}
 }
 setInterval(()=>{
