@@ -15,31 +15,35 @@ export function accountAuth({store,passwords={},secureCookie=false,accountRevisi
   const cookie = (value,maxAge) => [
     cookieName+'='+value,'Path=/','HttpOnly','SameSite=Strict','Max-Age='+maxAge,...(secureCookie?['Secure']:[])
   ].join('; ');
-  let provisioned;
-  async function provision() {
-    if (provisioned) return provisioned;
-    const operation=(async()=>{
-      const db=await store().get();
-      if (db.accountRevision===accountRevision && Object.keys(profiles).every(id=>db.accounts?.[id]?.passwordHash)) return;
-      const configured=Object.values(profiles).map(p=>passwords[p.id] || '');
-      if (configured.some(value=>value.length<16 || value.length>512)) {
-        throw error('Password akun Vanza dan Reva belum dikonfigurasi.',503);
+  async function provision(user) {
+    const users = user ? [user] : Object.keys(profiles);
+    const current = await store().get();
+    const missing = users.filter(id =>
+      current.accountRevision !== accountRevision || !current.accounts?.[id]?.passwordHash);
+    if (!missing.length) return;
+    const accounts = await Promise.all(missing.map(async id => {
+      const value = passwords[id];
+      const variable = 'STUDIO_' + id.toUpperCase() + '_PASSWORD';
+      if (!value) throw error(variable + ' kosong atau belum tersedia pada deployment ini.',503);
+      if (value.length < 16 || value.length > 512) {
+        throw error(variable + ' harus berisi 16–512 karakter.',503);
       }
-      const accounts=await Promise.all(Object.values(profiles).map(async profile=>{
-        const salt=randomBytes(16).toString('hex');
-        const passwordHash=(await derivation(passwords[profile.id],salt,64)).toString('hex');
-        return [profile.id,{role:profile.id,salt,passwordHash}];
-      }));
-      await store().change(next=>{
-        if (next.accountRevision===accountRevision && Object.keys(profiles).every(id=>next.accounts?.[id]?.passwordHash)) return;
-        next.accounts=Object.fromEntries(accounts);
-        next.sessions={};
-        next.loginAttempts={};
-        next.accountRevision=accountRevision;
-      });
-    })();
-    provisioned=operation;
-    try { await operation; } catch (cause) { provisioned=undefined; throw cause; }
+      const salt = randomBytes(16).toString('hex');
+      const passwordHash = (await derivation(value,salt,64)).toString('hex');
+      return [id,{role:id,salt,passwordHash}];
+    }));
+    await store().change(next => {
+      if (next.accountRevision !== accountRevision) {
+        next.accounts = {};
+        next.sessions = {};
+        next.loginAttempts = {};
+        next.accountRevision = accountRevision;
+      }
+      next.accounts ??= {};
+      for (const [id,account] of accounts) {
+        if (!next.accounts[id]?.passwordHash) next.accounts[id] = account;
+      }
+    });
   }
   function profileIn(req,db) {
     const token=tokenFrom(req);
@@ -51,13 +55,12 @@ export function accountAuth({store,passwords={},secureCookie=false,accountRevisi
   }
   async function profile(req) {
     if (!tokenFrom(req)) return null;
-    await provision();
     return profileIn(req,await store().get());
   }
   async function login(req,input) {
-    await provision();
     const user=typeof input?.username==='string' ? input.username.trim().toLowerCase() : '';
     const password=typeof input?.password==='string' && input.password.length<=512 ? input.password : '';
+    if (safeUser(user)) await provision(user);
     const database=await store().get();
     const account=safeUser(user) ? database.accounts[user] : null;
     const address=req.headers['x-vercel-forwarded-for'] || req.socket?.remoteAddress || 'unknown';
@@ -76,7 +79,7 @@ export function accountAuth({store,passwords={},secureCookie=false,accountRevisi
     }
     const token=randomBytes(32).toString('hex');
     await store().change(db=>{
-      if (db.accounts?.[user]?.passwordHash!==account.passwordHash) throw error('Akun baru saja diperbarui. Silakan masuk lagi.',401);
+      if (db.accountRevision!==accountRevision || db.accounts?.[user]?.passwordHash!==account.passwordHash) throw error('Akun baru saja diperbarui. Silakan masuk lagi.',401);
       const entries=Object.entries(db.sessions || {}).filter(([,entry])=>entry.expires>now).slice(-63);
       db.sessions=Object.fromEntries(entries);
       db.sessions[hash(token)]={user,expires:now+sessionDuration};
