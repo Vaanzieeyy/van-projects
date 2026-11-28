@@ -18,7 +18,7 @@ const pages = {
   vip:{title:'Laporan VIP',icon:'spark',description:'Tinjau tugas selesai dan laporan performa yang dikirim oleh Reva.'},
   performa:{title:'Performa',icon:'bars',description:'Catat hasil aktual per konten dari laporan platform atau website.'}
 };
-const channels = ['Instagram','TikTok','Website','Shopee','Tokopedia','Google Business'];
+const channels = ['Instagram','TikTok','YouTube','Website','Shopee','Tokopedia','Google Business'];
 const formats = ['Video pendek','Reels','Carousel','Banner','LIVE','Post','Video produk','Story'];
 const pillars = ['Edukasi','Produk','Promo','Toko','Humor','Interaksi'];
 const stages = ['Ide','Brief','Produksi','Review','Terjadwal','Tayang'];
@@ -166,9 +166,84 @@ function calendar() {
       <span class="spacer"></span><button class="button" data-layout>${tableMode?'Lihat kalender':'Lihat daftar'}</button>
     </div><div id="calendar-results">${calendarView(calendarItems())}</div></section>`;
 }
+const sources = {
+  google:{name:'Google Trends',region:'Indonesia',url:'https://trends.google.com/trending?geo=ID'},
+  youtube:{name:'YouTube',region:'Indonesia',url:'https://www.youtube.com/feed/charts'},
+  bluesky:{name:'Bluesky',region:'Global',url:'https://bsky.app/'}
+};
+let researchTab = 'tren';
+let trendSource = 'google';
+let trendQuery = '';
+let trendGroups;
+let trendLoading = false;
+let trendError = '';
+let tiktokVideo;
+let tiktokMessage = '';
+let tiktokUrl = '';
+let tiktokBusy = false;
+
+async function loadTrends() {
+  if (trendLoading || db?.demo) return;
+  trendLoading = true;
+  trendError = '';
+  if (db && page()==='riset') render();
+  try {
+    trendGroups = await api('/api/trends');
+  } catch (error) {
+    if (error.status===401) { showLogin(); return; }
+    trendError = 'Gagal mengambil daftar tren. Periksa koneksi lalu coba lagi.';
+  } finally {
+    trendLoading = false;
+    if (db && page()==='riset') render();
+  }
+}
+
+function trendList() {
+  const source = sources[trendSource];
+  const group = trendGroups?.find(item=>item.id===trendSource);
+  if (!group) return '<p class="empty" role="status">'+(trendLoading?'Mengambil data dari sumber…':esc(trendError || 'Data belum dimuat.'))+'</p>';
+  const items = group.items.map((item,index)=>({item,index})).filter(({item})=>(item.title+' '+item.detail).toLocaleLowerCase('id').includes(trendQuery.toLocaleLowerCase('id')));
+  const info = group.fetchedAt ? 'Diambil '+completedDate(group.fetchedAt) : '';
+  return `<div class="feed-meta"><strong>${source.name} · ${source.region}</strong><span>${esc(info)}</span></div>
+    ${group.message?'<p class="feed-notice" role="status">'+esc(group.message)+'</p>':''}
+    ${items.length ? '<ol class="trend-list">'+items.map(({item,index})=>{
+      const saved = db.research.find(r=>r.source===item.url);
+      return `<li><span class="trend-rank">${index+1}</span><div><a class="trend-title" target="_blank" rel="noopener noreferrer" href="${esc(item.url)}">${esc(item.title)}</a><div class="subline">${esc(item.detail)}</div></div>
+        ${saved?action('research',saved.id,'Lihat riset'):editable()?`<button type="button" class="button" data-trend-index="${index}">Jadikan riset</button>`:''}</li>`;
+    }).join('')+'</ol>': ['ready','stale'].includes(group.status)?'<p class="empty">'+(trendQuery?'Tidak ada judul yang cocok.':'Sumber belum menampilkan topik.')+'</p>':''}`;
+}
+
+function tiktokPanel() {
+  return `<aside class="panel reference-panel"><div class="reference-type">TikTok</div><h2>Referensi video</h2>
+    <p>Telusuri hashtag di Creative Center, pilih Indonesia, lalu tempel tautan video yang ingin dibahas.</p>
+    <a class="text-link" href="https://ads.tiktok.com/business/creativecenter/inspiration/popular/hashtag/pc/en" target="_blank" rel="noopener noreferrer">Buka Creative Center ${icon('right')}</a>
+    <form id="tiktok-import"><label class="form-field"><span>URL video TikTok</span><input type="url" required name="url" value="${esc(tiktokUrl)}" placeholder="https://www.tiktok.com/@…/video/…"></label><button class="button" ${tiktokBusy?'disabled':''}>${tiktokBusy?'Mengambil video…':'Ambil referensi'}</button></form>
+    <div aria-live="polite">${tiktokMessage?'<p class="feed-notice">'+esc(tiktokMessage)+'</p>':''}
+    ${tiktokVideo?`<div class="video-reference"><a class="trend-title" target="_blank" rel="noopener noreferrer" href="${esc(tiktokVideo.url)}">${esc(tiktokVideo.title)}</a><p>Kreator · ${esc(tiktokVideo.detail)}</p>${editable()?'<button class="button" data-tiktok-save>Jadikan riset</button>':''}</div>`:''}</div></aside>`;
+}
+
 function research() {
-  return heading('Riset Konten',pages.riset.description,button('Riset baru','research'))+
-    `<div class="research-grid">${db.research.map(i=>`<article class="panel research-card">${tag(i.status)}${action('research',i.id,i.title)}<p>${text(i.notes,'Belum ada catatan.')}</p><span class="subline">${text(i.channel)} · ${db.content.filter(c=>c.researchId===i.id).length} konten terkait</span>${/^https?:\/\//i.test(i.source) ? `<a href="${esc(i.source)}" class="text-link" target="_blank" rel="noopener noreferrer">Buka sumber ${icon('right')}</a>` : ''}</article>`).join('')||'<p class="empty">Belum ada riset.</p>'}</div>`;
+  const offline = Boolean(db.demo);
+  const showFeed = researchTab==='tren' && !offline;
+  const activeClass = value => value?' aria-pressed="true"':' aria-pressed="false"';
+  const note = showFeed ? 'Pilih topik, periksa sumbernya, lalu uji sudut konten untuk calon pembeli koper.' : 'Kumpulan sumber dan hipotesis tim sebelum masuk ke kalender produksi.';
+  const tabs = offline?'':`<div class="research-tabs" role="group" aria-label="Tampilan riset">
+    <button data-research-tab="tren"${activeClass(showFeed)}>Pantau tren</button><button data-research-tab="library"${activeClass(!showFeed)}>Riset tersimpan (${db.research.length})</button></div>`;
+  const top = heading('Riset Konten',note,button('Riset baru','research'))+tabs;
+  if (!showFeed) return top+(offline?'<p class="feed-notice">Pantau tren tersedia di aplikasi server.</p>':'')+
+    `<div class="research-grid">${[...db.research].reverse().map(i=>`<article class="panel research-card">${tag(i.status)}${action('research',i.id,i.title)}<p>${text(i.angle || i.notes,'Belum ada catatan.')}</p><span class="subline">${text(i.channel)} · ${db.content.filter(c=>c.researchId===i.id).length} konten terkait</span>${/^https?:\/\//i.test(i.source) ? `<a href="${esc(i.source)}" class="text-link" target="_blank" rel="noopener noreferrer">Buka sumber ${icon('right')}</a>` : ''}</article>`).join('')||'<p class="empty">Belum ada riset.</p>'}</div>`;
+  return top+`<div class="research-layout"><section class="panel feed-panel"><div class="panel-head"><div><h2>Topik populer</h2><p>Urutan mengikuti masing-masing sumber.</p></div>
+    <button class="button" data-refresh-trends ${trendLoading?'disabled':''}>${trendLoading?'Memuat…':'Perbarui'}</button></div>
+    <div class="feed-controls"><label class="form-field"><span>Sumber</span><select id="trend-source" aria-label="Sumber">${options(Object.keys(sources).map(id=>[id,sources[id].name+' · '+sources[id].region]),trendSource)}</select></label>
+    <label class="form-field"><span>Cari topik</span><input id="trend-query" type="search" value="${esc(trendQuery)}" placeholder="Mis. liburan, bandara, packing"></label></div>
+    <div id="trend-list">${trendList()}</div><div class="feed-foot"><a class="text-link" href="${sources[trendSource].url}" target="_blank" rel="noopener noreferrer">Buka ${sources[trendSource].name} ${icon('right')}</a></div></section>${tiktokPanel()}</div>`;
+}
+
+function startTrendResearch(item,source,capturedAt) {
+  const existing = db.research.find(r=>r.source===item.url);
+  if (existing) return openEditor('research',existing.id);
+  openEditor('research',null,{title:item.title,source:item.url,channel:source.startsWith('YouTube')?'YouTube':'TikTok',status:'Perlu validasi',
+    notes:[source,item.detail,capturedAt?'Diambil '+completedDate(capturedAt):''].filter(Boolean).join(' · ')});
 }
 function tasks() {
   return heading('Tugas Produksi',pages.tugas.description,button('Tugaskan ke Reva','tasks'))+
@@ -232,6 +307,8 @@ function render() {
   document.querySelector('#crumb').textContent=pages[name].title;
   document.querySelector('#nav').innerHTML='<p class="nav-label">Ruang kerja</p>'+Object.entries(pages).filter(([key])=>!privatePage(key)||assignable()).map(([key,value])=>`<a href="#${key}" class="nav-link" aria-label="${value.title}" title="${value.title}" ${key===name?'aria-current="page"':''}>${icon(value.icon)}<span>${value.title}</span></a>`).join('');
   app.innerHTML=db ? ({dashboard,riset:research,kalender:calendar,tugas:tasks,performa:performance,vip,strategi:marketing}[name])() : '<p class="empty">Data tidak dapat dimuat. Muat ulang halaman untuk mencoba lagi.</p>';
+  if (db && !db.demo && name==='riset' && researchTab==='tren' && !trendGroups && !trendLoading && !trendError) loadTrends();
+
 }
 const field = (key,label,value,{type='text',wide=false,required=false,choices,placeholder}={}) =>
   `<label class="form-field${wide?' wide':''}"><span>${label}</span>${choices ? `<select name="${key}" aria-label="${esc(label)}" ${required?'required':''}>${options(choices,value,placeholder)}</select>` : type==='textarea' ? `<textarea name="${key}" maxlength="2000">${esc(value)}</textarea>` : `<input name="${key}" value="${esc(value)}" type="${type}" ${type==='number'?'min="0" step="1"':type==='text'?'maxlength="2000"':''} ${required?'required':''}>`}</label>`;
@@ -278,8 +355,10 @@ function openEditor(kind,id,preset={}) {
     f('start','Mulai persiapan',{type:'date',required:true})+f('status','Status strategi',{choices:['Belum mulai','Dalam proses','Selesai']})+
     f('goal','Tujuan kampanye')+f('channels','Channel utama')+f('kpi','KPI',{wide:true})+f('work','Strategi dan persiapan',{type:'textarea',wide:true});
   else if(kind==='research') markup=f('title','Topik riset',{wide:true,required:true})+
-    f('channel','Platform',{choices:channels})+f('status','Status validasi',{choices:researchStages})+
-    f('source','Tautan sumber',{type:'url',wide:true})+f('notes','Temuan dan hipotesis',{type:'textarea',wide:true});
+    f('channel','Platform tujuan',{choices:channels})+f('status','Status validasi',{choices:researchStages})+
+    f('source','Tautan sumber',{type:'url',wide:true})+f('notes','Temuan dan hipotesis',{type:'textarea',wide:true})+
+    f('audience','Segmen audiens',{wide:true})+f('angle','Sudut konten Metaverse Koper',{type:'textarea',wide:true})+
+    f('measure','KPI yang diuji',{wide:true});
   else markup=`<p class="dialog-note">${esc(item.title)}. Masukkan data aktual. Kolom kosong berarti belum tersedia.</p>`+
     [['views','Tayangan'],['clicks','Klik'],['orders','Pesanan'],['revenue','Omzet (Rp)'],['spend','Biaya iklan (Rp)']].map(([key,label])=>field(key,label,item.metrics?.[key],{type:'number'})).join('')+
     field('kpiValue','Hasil KPI utama'+(item.kpi?' · '+esc(item.kpi):''),item.metrics?.kpiValue,{type:'number'})+
@@ -320,7 +399,8 @@ function openEditor(kind,id,preset={}) {
     editor.close();
     if(kind==='content') openEditor('tasks',null,{contentId:id,owner:item.owner});
     else if(kind==='marketing') openEditor('tasks',null,{strategyId:id,title:item.title,due:item.start,instructions:item.work});
-    else openEditor('content',null,{researchId:id,channel:item.channel});
+    else openEditor('content',null,{researchId:id,channel:item.channel,title:item.angle || item.title,
+      brief:[item.audience && 'Audiens · '+item.audience,item.angle,item.notes,item.source].filter(Boolean).join('\n'),kpi:item.measure,status:'Brief'});
   });
   editor.querySelectorAll('[data-close]').forEach(node=>node.addEventListener('click',()=>editor.close()));
   editor.showModal();
@@ -397,6 +477,15 @@ app.addEventListener('click',e=>{
   if(!db) return;
   const target=e.target.closest('button');
   if(!target) return;
+  if(target.dataset.researchTab) {researchTab=target.dataset.researchTab;render();return;}
+  if('refreshTrends' in target.dataset) {loadTrends();return;}
+  if('trendIndex' in target.dataset) {
+    const group=trendGroups?.find(g=>g.id===trendSource);
+    const item=group?.items[Number(target.dataset.trendIndex)];
+    if (item && editable()) startTrendResearch(item,sources[trendSource].name+' · '+sources[trendSource].region,group.fetchedAt);
+    return;
+  }
+  if('tiktokSave' in target.dataset && tiktokVideo && editable()) {startTrendResearch(tiktokVideo,'TikTok oEmbed',tiktokVideo.capturedAt);return;}
   if('refresh' in target.dataset) refresh().then(()=>notify('Laporan diperbarui.')).catch(error=>notify(error.message));
   if(target.dataset.edit) openEditor(target.dataset.edit,target.dataset.id);
   if(target.dataset.strategyPeriod) {strategyMonth=target.dataset.strategyPeriod;render();}
@@ -412,13 +501,34 @@ app.addEventListener('click',e=>{
   if('layout' in target.dataset) {tableMode=!tableMode;render();}
 });
 app.addEventListener('change',e=>{
+  if(e.target.id==='trend-source') {trendSource=e.target.value;trendQuery='';render();return;}
   if(e.target.id==='strategy-month' && e.target.value) {strategyMonth=e.target.value;render();}
 });
 app.addEventListener('input',e=>{
+  if(e.target.id==='trend-query') {trendQuery=e.target.value;document.querySelector('#trend-list').innerHTML=trendList();return;}
+  if(e.target.closest('#tiktok-import')) tiktokUrl=e.target.value;
   if(e.target.id==='strategy-query') {strategyQuery=e.target.value; document.querySelector('#strategy-results').innerHTML=marketingResults(); return;}
   if(e.target.id==='strategy-category') {strategyCategory=e.target.value; document.querySelector('#strategy-results').innerHTML=marketingResults(); return;}
   const name={'channel-filter':'channel','status-filter':'status','pillar-filter':'pillar','query-filter':'query'}[e.target.id];
   if(name){filter[name]=e.target.value;document.querySelector('#calendar-results').innerHTML=calendarView(calendarItems());}
+});
+app.addEventListener('submit',async event=>{
+  if(event.target.id!=='tiktok-import') return;
+  event.preventDefault();
+  if(tiktokBusy) return;
+  const url=new FormData(event.target).get('url');
+  tiktokUrl=url;
+  tiktokBusy=true; tiktokVideo=null; tiktokMessage=''; render();
+  try {
+    const item=await api('/api/trends/tiktok','POST',{url});
+    tiktokVideo={...item,capturedAt:new Date().toISOString()};
+  } catch(error) {
+    if(error.status===401) showLogin();
+    else tiktokMessage=error.message;
+  } finally {
+    tiktokBusy=false;
+    if(db && page()==='riset') render();
+  }
 });
 const exportButton=document.querySelector('#export');
 exportButton.innerHTML=icon('download')+' Ekspor CSV';

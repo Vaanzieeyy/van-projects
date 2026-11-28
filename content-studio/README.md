@@ -59,3 +59,16 @@ Penyimpanan lokal dan Redis menggunakan data awal yang sama. Versi HTML mengguna
 Vanza mengakses kalender strategi melalui **Strategi Marketing**. Pilih Desember 2026 atau bulan 2027 dan gunakan filter kategori. Setiap momentum memuat tujuan, channel, KPI, tanggal mulai persiapan, dan langkah kerja yang dapat diubah. Klik **Tugaskan ke Reva** dari detail momentum untuk membawa instruksi dan tanggal persiapan ke form tugas.
 
 Kalender memuat 81 momentum dari sheet **Master Calendar** pada `Calendar Marketing Indonesia 2027.xlsx`. Nama peringatan, kategori, peluang, catatan, dan sumber mengikuti workbook. Sumber eksternal yang dicatat dalam workbook belum diverifikasi ulang dalam proyek ini. Sepuluh momentum Desember 2026 dipetakan dari content plan Metaverse Koper dan brief brand. Jadwal promo marketplace tetap perlu dikonfirmasi di Seller Center.
+
+## Riset konten dan tren
+
+Buka **Riset → Pantau tren**. Pilih sumber dan cari topik di daftar. **Jadikan riset** membuka draf untuk Reva dengan tautan asli, metrik yang tersedia, serta waktu pengambilan. Lengkapi segmen audiens, sudut konten untuk koper, dan KPI. Di **Riset tersimpan**, buka catatan lalu pilih **Buat konten** untuk meneruskan brief ke kalender. Vanza dapat memantau tren dan membaca riset tim. Demo HTML menyediakan pustaka riset lokal.
+
+| Sumber | Cakupan dan akses |
+|---|---|
+| [Google Trends](https://trends.google.com/trending?geo=ID) | Feed RSS pencarian yang meningkat di Indonesia. Angka volume merupakan estimasi. |
+| [YouTube Data API v3](https://developers.google.com/youtube/v3/docs/videos/list) | Chart `mostPopular` dengan `regionCode=ID`. Jumlah tayangan merupakan total video. Di Google Cloud aktifkan YouTube Data API v3, buat API key dengan pembatasan ke API tersebut, lalu simpan sebagai `YOUTUBE_API_KEY` di environment server. Untuk Vercel pilih Production dan redeploy. |
+| [Bluesky](https://docs.bsky.app/docs/api/app-bsky-unspecced-get-trending-topics) | Topik global dari endpoint publik getTrendingTopics. Ketersediaan dan cakupan ditentukan platform. |
+| [TikTok oEmbed](https://developers.tiktok.com/doc/embed-videos/) | Temukan referensi di Creative Center, lalu tempel URL lengkap video publik dari TikTok untuk mengambil judul dan kreator. Penilaian relevansi serta pemilihan video dilakukan oleh tim. |
+
+Panel memuat data saat tab tren dibuka. Respons sukses disimpan sementara selama 15 menit per instans server. Jika sumber gagal, aplikasi menandai hasil terakhir dengan waktu aslinya hingga 24 jam jika masih tersedia di instans tersebut. Sumber lain tetap dapat digunakan. API key hanya dibaca oleh server.

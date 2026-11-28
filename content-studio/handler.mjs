@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { applyChange, workspaceState } from './state.mjs';
+import { trendService } from './trends.mjs';
 import { accountAuth } from './auth.mjs';
 
 function fail(message,status=400) {
@@ -27,6 +28,7 @@ async function body(request) {
 const html = new URL('./public/index.html',import.meta.url);
 
 export function studioHandler({store, secureCookie=false, passwords={}, staticResponse}) {
+  const trends=trendService();
   const auth=accountAuth({store,passwords,secureCookie,accountRevision:process.env.STUDIO_ACCOUNT_REVISION || '1'});
   return async (req,res) => {
     const send = (status,data,headers={}) => res.writeHead(status,{
@@ -48,6 +50,10 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
         if (path==='/api/logout' && req.method==='POST') return send(200,{ok:true},{'Set-Cookie':await auth.logout(req)});
         const viewer=await auth.profile(req);
         if (!viewer) throw fail('Silakan masuk terlebih dahulu.',401);
+        if (path==='/api/trends' && req.method==='GET') return send(200,await trends.list());
+        if (path==='/api/trends/tiktok' && req.method==='POST') {
+          return send(200,await trends.tiktok((await body(req))?.url));
+        }
         if (path==='/api/state' && req.method==='GET') {
           const db=await store().get();
           const profile=auth.profileIn(req,db);

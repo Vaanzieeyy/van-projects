@@ -63,6 +63,14 @@
     {
       "source": "/api/marketing/:id",
       "destination": "/api/studio?studioPath=marketing/:id"
+    },
+    {
+      "source": "/api/trends",
+      "destination": "/api/studio?studioPath=trends"
+    },
+    {
+      "source": "/api/trends/tiktok",
+      "destination": "/api/studio?studioPath=trends/tiktok"
     }
   ]
 }

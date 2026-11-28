@@ -2,7 +2,7 @@ const groups = new Set(['content','tasks','research','marketing']);
 const fields = {
   content: ['title','date','time','channel','format','pillar','status','owner','hook','cta','brief','kpi','researchId'],
   tasks: ['title','contentId','owner','due','status','result','evidence','instructions','strategyId'],
-  research: ['title','channel','status','source','notes']
+  research: ['title','channel','status','source','notes','audience','angle','measure']
 };
 const numeric = ['views','clicks','orders','revenue','spend','kpiValue'];
 function fail(message,status=400) {
