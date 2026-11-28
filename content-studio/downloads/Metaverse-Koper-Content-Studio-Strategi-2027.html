@@ -245,6 +245,9 @@ tbody tr:focus-within,tbody tr:hover{background:#f3f7ff}
 @media(max-width:550px){.sidebar nav{overflow-x:auto;overflow-y:hidden}.nav-link[aria-current=page]{box-shadow:inset 0 -2px #2459e5}.toolbar{flex-wrap:wrap}.button,.nav-link{min-height:40px}}
 
 .team-icon{overflow:hidden}.team-icon img{width:100%;height:100%;object-fit:cover}.nav-label{margin-top:18px}.sidebar-bottom strong{white-space:normal;overflow-wrap:anywhere}.sidebar-bottom{padding-bottom:6px}
+.new-posts{position:sticky;top:70px;z-index:1;text-align:center;pointer-events:none}.new-posts button{pointer-events:auto}.watch-sources{padding:18px;margin-bottom:16px}.watch-sources div,.feed-platforms{display:flex;gap:8px;flex-wrap:wrap}.watch-sources h2{margin-bottom:12px}
+@media(max-width:550px){.new-posts{top:8px}.feed-controls{align-items:start}}
+.tag-trends{padding:12px 15px;border:1px solid var(--line);border-radius:12px;margin:0 0 12px;background:white}.tag-trends summary{cursor:pointer;font-weight:650}.tag-trends p{margin-top:7px}.tag-trends ul{display:flex;flex-wrap:wrap;gap:8px 16px;list-style:none;padding:0}
 </style>
 
 </head>
@@ -1834,9 +1837,9 @@ function tiktokPanel() {
     ${tiktokVideo?`<div class="video-reference"><a class="trend-title" target="_blank" rel="noopener noreferrer" href="${esc(tiktokVideo.url)}">${esc(tiktokVideo.title)}</a><p>Kreator · ${esc(tiktokVideo.detail)}</p>${editable()?'<button class="button" data-tiktok-save>Jadikan riset</button>':''}</div>`:''}</div></aside>`;
 }
 
-const feed={platform:'TikTok',brand:'',result:null,message:'',pending:false,checked:0,generation:0};
+const feed={queued:new Map(),seenPages:new Set(),platform:'TikTok',brand:'',result:null,message:'',pending:false,checked:0,generation:0};
 function resetFeed(){
-  Object.assign(feed,{result:null,message:'',pending:false,checked:0,generation:feed.generation+1});
+  Object.assign(feed,{queued:new Map(),seenPages:new Set(),result:null,message:'',pending:false,checked:0,generation:feed.generation+1});
 }
 function feedQuery(){
   const brand=db.competitors.find(b=>b.id===feed.brand);
@@ -1846,14 +1849,26 @@ function feedQuery(){
 }
 function sourceLink({platform,mode,keyword}){
   const term=encodeURIComponent(keyword);
+  if(platform==='X')return 'https://x.com/search?f=live&q='+term;
+  if(platform==='Threads')return 'https://www.threads.com/search?q='+term;
   if(platform==='TikTok')return mode==='account'?'https://www.tiktok.com/@'+term:'https://www.tiktok.com/search?q='+term;
   return mode==='account'?'https://www.instagram.com/'+term+'/':'https://www.instagram.com/explore/tags/'+encodeURIComponent(keyword.replace(/\s+/g,''))+'/';
 }
 function feedPage(){
-  return heading('Feed kompetitor','Ikuti unggahan tentang koper atau pilih brand yang sedang diriset.')+
-    `<section class="direct-feed"><div class="feed-controls"><div class="feed-platforms" role="group" aria-label="Platform">${['TikTok','Instagram'].map(p=>`<button type="button" data-feed-platform="${p}" aria-pressed="${feed.platform===p}">${p}</button>`).join('')}</div>
+  return heading('Pantau percakapan koper','Unggahan publik diperiksa setiap 60 detik selama halaman ini aktif. Pilih platform atau brand untuk mengganti pantauan.')+
+    `<section class="direct-feed"><div class="feed-controls"><div class="feed-platforms" role="group" aria-label="Platform">${['TikTok','Threads','X','Instagram'].map(p=>`<button type="button" data-feed-platform="${p}" aria-pressed="${feed.platform===p}">${p}</button>`).join('')}</div>
     <select id="feed-brand" aria-label="Brand kompetitor">${options([['','Topik koper'],...db.competitors.map(b=>[b.id,b.name])],feed.brand)}</select></div>
-    <div id="feed-stream">${feedStream()}</div></section>`;
+    <div class="new-posts" id="feed-new"></div><div id="feed-stream">${feedStream()}</div></section>`;
+}
+function tagTrends(rows){
+  const counts=new Map();
+  for(const post of rows){
+    const tags=new Set((post.title.match(/#[\p{L}\p{N}_]+/gu)||[]).map(tag=>tag.toLowerCase()));
+    for(const tag of tags)counts.set(tag,(counts.get(tag)||0)+1);
+  }
+  const repeated=[...counts].filter(([,n])=>n>1).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,6);
+  if(!repeated.length)return '';
+  return `<details class="tag-trends"><summary>Hashtag berulang di feed</summary><p>Dihitung dari ${rows.length} unggahan yang dimuat.</p><ul>${repeated.map(([tag,n])=>`<li><strong>${esc(tag)}</strong> · ${n} unggahan</li>`).join('')}</ul></details>`;
 }
 function feedStream(){
   const q=feedQuery(),r=feed.result;
@@ -1864,32 +1879,61 @@ function feedStream(){
   ${note?`<p role="status" class="feed-notice">${esc(note)}</p>`:''}
   ${r?`<p class="social-caption">${q.platform==='Instagram' && q.mode==='keyword'?'Pilihan unggahan teratas dari hashtag Instagram. ':''}Urutan terbaru dari hasil yang dikembalikan platform.</p>`:''}
   ${r && !rows.length?'<p class="empty">Sumber tidak mengembalikan unggahan untuk topik ini.</p>':''}
-  ${rows.map(v=>`<article class="stream-post"><header><strong>${esc(v.author?'@'+v.author:q.platform)}</strong><time datetime="${esc(v.publishedAt)}">${completedDate(v.publishedAt)}</time></header>
+  ${tagTrends(rows)}
+  ${rows.map(v=>`<article class="stream-post" data-permalink="${esc(v.url)}"><header><strong>${esc(v.author?'@'+v.author:q.platform)}</strong><time datetime="${esc(v.publishedAt)}">${completedDate(v.publishedAt)}</time></header>
   ${v.image?`<a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka unggahan asli"><img class="stream-photo" src="${esc(v.image)}" alt="" loading="lazy" referrerpolicy="no-referrer"></a>`:''}
   <p>${esc(v.title)}</p><footer><span>${[['tayangan',v.views],['suka',v.likes],['komentar',v.comments]].filter(([,n])=>n!=null).map(([label,n])=>number.format(n)+' '+label).join(' · ')}</span><a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">Lihat unggahan ↗</a></footer></article>`).join('')}
+  ${r?.nextCursor?`<button type="button" class="button" data-feed-more ${feed.pending?'disabled':''}>Muat unggahan berikutnya</button>`:''}
   ${db.demo?'':`<button class="button" data-feed-refresh ${feed.pending?'disabled':''}>${feed.pending?'Memuat unggahan…':'Perbarui feed'}</button>`}`;
 }
 function drawFeed(){
   const slot=document.querySelector('#feed-stream');
-  if(slot && db)slot.innerHTML=feedStream();
+  if(!slot || !db)return;
+  const anchor=[...slot.querySelectorAll('.stream-post')].find(el=>el.getBoundingClientRect().bottom>70);
+  const offset=anchor?.getBoundingClientRect().top;
+  slot.innerHTML=feedStream();
+  document.querySelector('#feed-new').innerHTML=feed.queued.size?`<button class="button primary" data-feed-new>Tampilkan ${feed.queued.size} unggahan baru</button>`:'';
+  if(anchor && window.scrollY>100){
+    const node=[...slot.querySelectorAll('.stream-post')].find(el=>el.dataset.permalink===anchor.dataset.permalink);
+    if(node)window.scrollBy(0,node.getBoundingClientRect().top-offset);
+  }
 }
-async function startFeed(force=false){
+async function startFeed(force=false,more=false){
   if(!db || db.demo || page()!=='feed' || document.hidden || feed.pending || (!force && Date.now()-feed.checked<60000))return;
   const gen=feed.generation;
   feed.pending=true;
-  drawFeed();
+  if(!feed.result)drawFeed();
+  const cursor=more?feed.result?.nextCursor:null;
   try{
-    const result=await api('/api/social/search','POST',feedQuery());
+    const result=await api('/api/social/search','POST',{...feedQuery(),...(cursor?{cursor}:{})});
     if(gen!==feed.generation)return;
+    const old=feed.result;
+    if(old){
+      const posts=new Map(old.rows.map(post=>[post.url,post]));
+      for(const post of result.rows){
+        if(!more && !posts.has(post.url) && window.scrollY>100)feed.queued.set(post.url,post);
+        else{posts.set(post.url,post);feed.queued.delete(post.url);}
+      }
+      result.rows=[...posts.values()];
+      if(more){
+        feed.seenPages.add(cursor);
+        result.fetchedAt=old.fetchedAt;
+      }else if(feed.seenPages.size)result.nextCursor=old.nextCursor;
+      if(feed.seenPages.has(result.nextCursor))result.nextCursor=null;
+    }
     feed.result=result;feed.message='';
   }catch(error){
     if(gen!==feed.generation)return;
     if(error.status===401){showLogin();return;}
-    feed.message=error.status===503?'Feed dalam aplikasi menunggu koneksi '+feed.platform+'. Pencarian di platform bisa dibuka sekarang.':error.message;
+    feed.message=error.message;
   }finally{
     if(gen===feed.generation){feed.pending=false;feed.checked=Date.now();drawFeed();}
   }
 }
+window.addEventListener('scroll',()=>{
+  const more=document.querySelector('[data-feed-more]');
+  if(more && !feed.message && !feed.pending && more.getBoundingClientRect().top<=innerHeight+100)startFeed(true,true);
+},{passive:true});
 setInterval(()=>startFeed(true),60000);
 document.addEventListener('visibilitychange',()=>startFeed());
 
@@ -2047,7 +2091,7 @@ function research() {
   if (!offline && ['social','competitor'].includes(researchTab)) return top+socialDiscovery();
   if (!showFeed) return top+(offline?'<p class="feed-notice">Pantau tren tersedia di aplikasi server.</p>':'')+
     `<div class="research-grid">${[...db.research].reverse().map(i=>`<article class="panel research-card">${tag(i.status)}${action('research',i.id,i.title)}<p>${text(i.angle || i.notes,'Belum ada catatan.')}</p><span class="subline">${text(i.channel)} · ${db.content.filter(c=>c.researchId===i.id).length} konten terkait</span>${/^https?:\/\//i.test(i.source) ? `<a href="${esc(i.source)}" class="text-link" target="_blank" rel="noopener noreferrer">Buka sumber ${icon('right')}</a>` : ''}</article>`).join('')||'<p class="empty">Belum ada riset.</p>'}</div>`;
-  return top+`<div class="research-layout"><section class="panel feed-panel"><div class="panel-head"><div><h2>Topik populer</h2><p>Urutan mengikuti masing-masing sumber.</p></div>
+  return top+`<section class="watch-sources panel"><h2>Pantau unggahan tentang koper</h2><div>${['Threads','X','TikTok'].map(p=>`<button class="button" data-watch="${p}">${p}</button>`).join('')}</div></section><div class="research-layout"><section class="panel feed-panel"><div class="panel-head"><div><h2>Topik populer</h2><p>Urutan mengikuti masing-masing sumber.</p></div>
     <button class="button" data-refresh-trends ${trendLoading?'disabled':''}>${trendLoading?'Memuat…':'Perbarui'}</button></div>
     <div class="feed-controls"><label class="form-field"><span>Sumber</span><select id="trend-source" aria-label="Sumber">${options(Object.keys(sources).map(id=>[id,sources[id].name+' · '+sources[id].region]),trendSource)}</select></label>
     <label class="form-field"><span>Cari topik</span><input id="trend-query" type="search" value="${esc(trendQuery)}" placeholder="Mis. liburan, bandara, packing"></label></div>
@@ -2406,6 +2450,11 @@ app.addEventListener('click',e=>{
   if(target.hasAttribute('data-tracker-refresh')){reloadTracker();return;}
   if(target.hasAttribute('data-activity-refresh')){loadActivity();return;}
   if(target.dataset.feedPlatform){feed.platform=target.dataset.feedPlatform;resetFeed();render();return;}
+  if(target.hasAttribute('data-feed-more')){startFeed(true,true);return;}
+  if(target.hasAttribute('data-feed-new')){
+    feed.result.rows.push(...feed.queued.values());feed.queued.clear();drawFeed();document.querySelector('.direct-feed').scrollIntoView();return;
+  }
+  if(target.dataset.watch){feed.platform=target.dataset.watch;resetFeed();location.hash='feed';return;}
   if(target.hasAttribute('data-feed-refresh')){startFeed(true);return;}
   if(target.dataset.researchTab) {resetSocial();researchTab=target.dataset.researchTab;render();return;}
   if(target.dataset.decision){saveProfile({action:target.dataset.decision,user:target.dataset.user,requestId:target.dataset.request});return;}

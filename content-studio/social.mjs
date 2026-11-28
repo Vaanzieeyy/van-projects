@@ -1,7 +1,7 @@
 const hour = 3_600_000;
 const fail = (message,status=400) => Object.assign(new Error(message),{status});
 const count = value => (typeof value==='number' || (typeof value==='string' && /^\d+$/.test(value))) && Number.isSafeInteger(Number(value)) && Number(value)>=0 ? Number(value) : null;
-const platforms = ['TikTok','Instagram'];
+const platforms = ['TikTok','Instagram','Threads','X'];
 const text = s => String(s??'').slice(0,500);
 const validId = id => typeof id==='string' && /^\d{5,24}$/.test(id);
 function link(raw, hosts) {
@@ -63,6 +63,30 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
     let entry=memo.get(key);
     if (!entry || start-entry.time>=60000) {
       const getItems=async()=>{
+        if(platform==='X'){
+          if(!env.X_BEARER_TOKEN)throw fail('Hubungkan X_BEARER_TOKEN dengan akses recent search di X.',503);
+          const url=new URL('https://api.x.com/2/tweets/search/recent');
+          url.search=new URLSearchParams({query:keyword,sort_order:'recency',max_results:'50','tweet.fields':'created_at,public_metrics,author_id',expansions:'author_id','user.fields':'username',...(cursor?{next_token:cursor}:{})});
+          const result=await remote(url,{headers:{Authorization:'Bearer '+env.X_BEARER_TOKEN}});
+          if(!Array.isArray(result.data) && result.meta?.result_count!==0)throw fail('Format hasil X tidak dikenali.',502);
+          const users=new Map((result.includes?.users??[]).map(u=>[u.id,u.username]));
+          return {next:result.meta?.next_token,items:(result.data??[]).map(v=>({
+            title:text(v.text),author:text(users.get(v.author_id)),url:validId(v.id)?'https://x.com/i/web/status/'+v.id:'',image:'',
+            date:Date.parse(v.created_at),views:count(v.public_metrics?.impression_count),likes:count(v.public_metrics?.like_count),comments:count(v.public_metrics?.reply_count)
+          }))};
+        }
+        if(platform==='Threads'){
+          if(!env.THREADS_ACCESS_TOKEN)throw fail('Hubungkan THREADS_ACCESS_TOKEN dengan izin threads_keyword_search.',503);
+          const url=new URL('https://graph.threads.net/v1.0/keyword_search');
+          url.search=new URLSearchParams({q:keyword,search_type:'RECENT',fields:'id,text,username,permalink,timestamp',...(cursor?{after:cursor}:{})});
+          const result=await remote(url,{headers:{Authorization:'Bearer '+env.THREADS_ACCESS_TOKEN}});
+          if(!Array.isArray(result.data))throw fail('Format hasil Threads tidak dikenali.',502);
+          return {next:result.paging?.next?result.paging.cursors?.after:null,items:result.data.map(v=>({
+            title:text(v.text)||'Unggahan Threads',author:text(v.username),url:link(v.permalink,['threads.net','www.threads.net','threads.com','www.threads.com']),
+            date:Date.parse(v.timestamp),image:'',views:null,likes:null,comments:null
+          }))};
+        }
+
         if (platform==='Instagram') {
           let records,paging;
           if (mode==='account') {

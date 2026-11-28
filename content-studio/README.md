@@ -100,3 +100,9 @@ Gunakan **marketingkuv1 → Environment Variables → Production**, simpan varia
 Dashboard memakai bukti yang tersedia untuk menyarankan tindak lanjut, misalnya menguji variasi video dengan rasio bagikan per 1.000 tayangan tertinggi pada platform yang sama. Tombol pada rekomendasi membuka data asal. **Performa → Buat tautan kampanye (UTM)** menyiapkan URL untuk mengukur sumber, medium, dan kampanye di alat analitik tujuan.
 
 Setelah ada dua pengambilan berbeda pada pencarian aktif, pilih **Kenaikan sejak pembaruan terakhir** untuk mengurutkan selisih tayangan TikTok atau komentar Instagram. Kartu menunjukkan besarnya perubahan dan jarak waktu pengamatan. Berganti kata kunci, akun, atau periode memulai pengamatan baru.
+
+### Pantau percakapan koper
+
+Di **Feed**, pilih TikTok, Threads, X, atau Instagram. Feed memeriksa hasil pencarian baru setiap 60 detik ketika halaman terbuka dan aktif. Gulir untuk memuat halaman berikutnya jika sumber menyediakan kursor. Waktu munculnya unggahan bergantung pada pengindeksan dan kuota platform. Saat membaca unggahan lama, klik pemberitahuan unggahan baru untuk kembali ke atas.
+
+Untuk Threads, simpan token pengguna dengan izin `threads_keyword_search` sebagai `THREADS_ACCESS_TOKEN`. Untuk X, simpan bearer token dari proyek dengan akses recent search sebagai `X_BEARER_TOKEN`. Untuk TikTok, gunakan `TIKAPI_KEY`. Simpan di environment Production dan redeploy setelah perubahan. Tautan pencarian asli tersedia di setiap platform.
