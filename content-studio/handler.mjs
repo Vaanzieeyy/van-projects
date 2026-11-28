@@ -112,7 +112,7 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
           const title=previous?.title || previous?.name;
           const status=previous?.status;
           const updated=applyChange(db,path,req.method,input,()=>id,profile);
-          const action=mode==='metrics'?'Catat metrik':req.method==='DELETE'?'Hapus':previous?'Ubah':'Buat';
+          const action=mode==='metrics'?'Catat metrik':req.method==='DELETE'?'Hapus':previous||req.method==='PUT'?'Ubah':'Buat';
           logEvent(db,profile,req,action,{group,target:target||updated.id,title:String(updated.title||updated.name||title||'').slice(0,200),
             ...(status && updated.status && status!==updated.status?{before:status,after:updated.status}:{})});
           return updated;

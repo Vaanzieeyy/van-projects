@@ -29,7 +29,8 @@ const starterCompetitors = ['Roaming','Hanke','Danke'].map(name=>({id:name.toLow
 export function workspaceState(db, profile, demo) {
   const own = item => item.owner === profile.name;
   return {
-    profile,demo,
+    profile:{...profile,...db.userProfiles?.[profile.id]},demo,
+    nameRequests:profile.canAssign?Object.entries(db.userProfiles??{}).filter(([,p])=>p.pending).map(([user,p])=>({user,...p.pending})):[],
     competitors:db.competitors ?? starterCompetitors,
     research:db.research,
     content:profile.canAssign ? db.content : db.content.filter(own),
@@ -89,7 +90,29 @@ function completeTask(item,previous,profile) {
   }
 }
 
+function editProfile(db,input,actor,createId){
+  const settings=db.userProfiles??={};
+  const self=settings[actor.id]??={};
+  if(input?.action==='photo'){
+    const photo=input.photo;
+    if(typeof photo!=='string' || photo.length>30000 || (photo && !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(photo)))throw fail('Unggah foto JPG, PNG, atau WebP yang valid.');
+    self.photo=photo;
+  }else if(input?.action==='request'){
+    const name=String(input.displayName??'').trim().normalize('NFC');
+    if(!/^[\p{L}][\p{L}\p{M} .'-]{0,59}$/u.test(name) || name===(self.displayName||actor.name))throw fail('Masukkan nama baru sepanjang 1–60 karakter.');
+    self.pending={id:createId(),name};
+  }else if(['approve','reject'].includes(input?.action)){
+    if(!actor.canAssign)throw fail('Hanya Vanza yang dapat meninjau nama.',403);
+    const person=Object.hasOwn(profiles,input.user)?settings[input.user]:null;
+    if(!person?.pending || person.pending.id!==input.requestId)throw fail('Permintaan telah berubah. Muat ulang profil.',409);
+    if(input.action==='approve')person.displayName=person.pending.name;
+    delete person.pending;
+  }else throw fail('Perubahan profil tidak tersedia.');
+  return {id:actor.id,title:({photo:'Foto profil',request:'Pengajuan nama',approve:'Persetujuan nama',reject:'Penolakan nama'})[input.action]+' · '+(input.action==='approve'||input.action==='reject'?profiles[input.user].name:actor.name)};
+}
+
 export function applyChange(db, path, method, input, createId, profile) {
+  if(path==='/api/profile' && method==='PUT' && profile)return editProfile(db,input,profile,createId);
   const parts = path.split('/').filter(Boolean);
   const [,group,id,mode] = parts;
   if (path==='/api/competitors' && method==='POST') {

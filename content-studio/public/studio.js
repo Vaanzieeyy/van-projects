@@ -17,6 +17,7 @@ const pages = {
   tugas:{title:'Tugas',icon:'tasks',description:'Lihat penugasan, tenggat, instruksi, dan progres Reva.'},
   strategi:{title:'Strategi Marketing',icon:'calendar',description:'Petakan momentum, target, channel, KPI, dan tugas Reva.'},
   vip:{title:'Laporan VIP',icon:'spark',description:'Tinjau tugas selesai dan laporan performa yang dikirim oleh Reva.'},
+  profil:{title:'Profil saya',icon:'dashboard'},
   tracker:{title:'Tracker konten',icon:'tasks'},
   aktivitas:{title:'Log aktivitas',icon:'bars'},
   performa:{title:'Performa',icon:'bars',description:'Catat hasil aktual per konten dari laporan platform atau website.'}
@@ -295,7 +296,7 @@ function feedQuery(){
   const brand=db.competitors.find(b=>b.id===feed.brand);
   const handle=brand?.[feed.platform];
   const keyword=handle || (brand?brand.name+' koper':'koper');
-  return {platform:feed.platform,mode:handle?'account':'keyword',keyword,days:7};
+  return {platform:feed.platform,mode:handle?'account':'keyword',keyword,days:0};
 }
 function sourceLink({platform,mode,keyword}){
   const term=encodeURIComponent(keyword);
@@ -315,8 +316,8 @@ function feedStream(){
   const rows=[...(r?.rows||[])].sort((a,b)=>b.date-a.date);
   return `<div class="feed-source"><div><strong>${esc(q.mode==='account'?'@'+q.keyword:q.keyword)}</strong><small>${r?'Diambil '+completedDate(r.fetchedAt):'Sumber · '+q.platform}</small></div>${source}</div>
   ${note?`<p role="status" class="feed-notice">${esc(note)}</p>`:''}
-  ${r?`<p class="social-caption">${q.platform==='Instagram' && q.mode==='keyword'?'Pilihan unggahan teratas dari hashtag Instagram. ':''}Urutan terbaru dari hasil yang dikembalikan platform dalam tujuh hari terakhir.</p>`:''}
-  ${r && !rows.length?'<p class="empty">Sumber tidak mengembalikan unggahan untuk tujuh hari terakhir.</p>':''}
+  ${r?`<p class="social-caption">${q.platform==='Instagram' && q.mode==='keyword'?'Pilihan unggahan teratas dari hashtag Instagram. ':''}Urutan terbaru dari hasil yang dikembalikan platform.</p>`:''}
+  ${r && !rows.length?'<p class="empty">Sumber tidak mengembalikan unggahan untuk topik ini.</p>':''}
   ${rows.map(v=>`<article class="stream-post"><header><strong>${esc(v.author?'@'+v.author:q.platform)}</strong><time datetime="${esc(v.publishedAt)}">${completedDate(v.publishedAt)}</time></header>
   ${v.image?`<a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka unggahan asli"><img class="stream-photo" src="${esc(v.image)}" alt="" loading="lazy" referrerpolicy="no-referrer"></a>`:''}
   <p>${esc(v.title)}</p><footer><span>${[['tayangan',v.views],['suka',v.likes],['komentar',v.comments]].filter(([,n])=>n!=null).map(([label,n])=>number.format(n)+' '+label).join(' · ')}</span><a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">Lihat unggahan ↗</a></footer></article>`).join('')}
@@ -346,14 +347,14 @@ async function startFeed(force=false){
 setInterval(()=>startFeed(true),60000);
 document.addEventListener('visibilitychange',()=>startFeed());
 
-const socialView = {brand:'roaming',platform:'TikTok',days:7,keyword:'',sort:'average',auto:true,pending:false,request:null,data:null,error:'',generation:0};
+const socialView = {pageTrail:[],brand:'roaming',platform:'TikTok',days:0,keyword:'',sort:'average',auto:true,pending:false,request:null,data:null,error:'',generation:0};
 const metricText = n => n==null?'—':number.format(n);
 const compactMetrics = new Intl.NumberFormat('id-ID',{notation:'compact',maximumFractionDigits:1});
 const socialPage = () => db && page()==='riset' && ['social','competitor'].includes(researchTab);
 const socialBrand = () => db?.competitors?.find(v=>v.id===socialView.brand) ?? db?.competitors?.[0];
 function resetSocial() {
   socialView.generation++;
-  Object.assign(socialView,{request:null,data:null,error:'',pending:false});
+  Object.assign(socialView,{request:null,data:null,error:'',pending:false,pageTrail:[]});
 }
 let platformConfig;
 let loadingConfig=false;
@@ -421,7 +422,7 @@ function socialResults() {
         ${v.image?`<p>${esc(v.title)}</p>`: ''}<div class="post-stats">${details.map(([label,n])=>`<span title="${esc(label)}"><b>${compactMetrics.format(n)}</b> ${label}</span>`).join('')}</div>
         <div class="post-rate">${v.rate==null?'Laju belum tersedia':number.format(Math.round(v.rate*10)/10)+' '+basis+'/jam'}${v.gain==null?'':`<small>${v.gain>0?'+':''}${number.format(v.gain)} ${basis} dalam ${v.minutes} menit</small>`}</div>
         ${brief?action('research',brief.id,'Lihat catatan'):editable()?`<button class="button" data-save-post="${index}">Simpan ke riset</button>`:''}</div></article>`;
-    }).join('')}</div>${result.rows.length?'':`<div class="empty"><p>${result.sourceCount===0?'Platform mengembalikan daftar kosong untuk pencarian ini.':result.usableCount===0?'Platform mengirim hasil, tetapi tautan atau waktu terbitnya belum dapat divalidasi.':number.format(result.usableCount)+' hasil dengan tanggal terbit yang valid berada di luar periode pilihan.'}</p>${result.days && result.usableCount?'<button type="button" class="button" data-all-dates>Lihat hasil semua tanggal</button>':''}</div>`}`;
+    }).join('')}</div>${s.pageTrail.length?'<button class="button" data-prev-page>Halaman sebelumnya</button>':''}${result.nextCursor?'<button class="button" data-next-page>Halaman berikutnya</button>':''}${result.rows.length?'':`<div class="empty"><p>${result.sourceCount===0?'Platform mengembalikan daftar kosong untuk pencarian ini.':result.usableCount===0?'Platform mengirim hasil, tetapi tautan atau waktu terbitnya belum dapat divalidasi.':number.format(result.usableCount)+' hasil dengan tanggal terbit yang valid berada di luar periode pilihan.'}</p>${result.days && result.usableCount?'<button type="button" class="button" data-all-dates>Lihat hasil semua tanggal</button>':''}</div>`}`;
 }
 function socialDiscovery() {
   const competitor=researchTab==='competitor';
@@ -543,7 +544,7 @@ const safeEvidence = url => /^https?:\/\//i.test(url || '');
 const evidenceLink = url => safeEvidence(url) ? `<a class="text-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Buka bukti ${icon('right')}</a>` : '—';
 
 let trackerStage='',trackerQuery='',auditActor='';
-const entityNames={content:'Konten',tasks:'Tugas',research:'Riset',marketing:'Strategi',competitors:'Kompetitor'};
+const entityNames={content:'Konten',tasks:'Tugas',research:'Riset',marketing:'Strategi',competitors:'Kompetitor',profile:'Profil'};
 function trackerRows(){
   const tasksByContent=new Map();
   for(const task of db.tasks){
@@ -627,21 +628,57 @@ function vip() {
       action('metrics',item.id,item.title),tag(item.channel),item.metrics.orders==null?'—':number.format(item.metrics.orders),roas(item.metrics),completedDate(item.metrics.updatedAt)
     ]),'Laporan performa yang dicatat oleh Reva akan muncul di sini.')}</section>`;
 }
+function avatar(profile){
+  return profile.photo?`<img alt="" src="${esc(profile.photo)}">`:esc((profile.displayName||profile.name).slice(0,1));
+}
+function profilePage(){
+  const p=db.profile;
+  return heading('Profil saya','Kelola foto dan nama yang tampil di ruang kerja.')+
+    `<section class="panel profile-card"><div class="profile-ident"><span class="profile-picture">${avatar(p)}</span><div><h2>${esc(p.displayName||p.name)}</h2><p>${esc(p.title)}</p></div></div>
+    <p>Akun login <strong>${esc(p.name)}</strong></p><label class="form-field">Ganti foto profil<input id="profile-photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+    ${p.photo?'<button class="button" data-photo-remove>Hapus foto</button>':''}
+    <form id="profile-name"><label class="form-field">Ajukan nama tampilan<input name="displayName" required maxlength="60"></label><button class="button">Kirim ke Vanza</button></form>
+    ${p.pending?`<p>Menunggu persetujuan · ${esc(p.pending.name)}</p>`:''}
+    ${assignable()?`<h2>Persetujuan nama</h2>${db.nameRequests.length?db.nameRequests.map(r=>`<div class="approval"><span>${esc(r.user)} → <strong>${esc(r.name)}</strong></span>${['approve','reject'].map(a=>`<button class="button" data-decision="${a}" data-user="${esc(r.user)}" data-request="${esc(r.id)}">${a==='approve'?'Setujui':'Tolak'}</button>`).join('')}</div>`).join(''):'<p>Semua permintaan sudah ditinjau.</p>'}`:''}</section>`;
+}
+async function saveProfile(payload){
+  try{await api('/api/profile','PUT',payload);await refresh();notify('Profil diperbarui.');}
+  catch(error){notify(error.message);}
+}
+async function uploadPhoto(file){
+  if(!file)return;
+  try{
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>10*1024*1024)throw Error('Pilih foto JPG, PNG, atau WebP hingga 10 MB.');
+    const img=await createImageBitmap(file);
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=144;
+    const ctx=canvas.getContext('2d'),size=Math.min(img.width,img.height);
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,144,144);
+    ctx.drawImage(img,(img.width-size)/2,(img.height-size)/2,size,size,0,0,144,144);
+    img.close();
+    await saveProfile({action:'photo',photo:canvas.toDataURL('image/jpeg',0.75)});
+  }catch(error){notify(error.message || 'Foto gagal dibaca.');}
+}
+
 function render() {
   const name=page();
   if(db?.profile) {
     const {profile,demo}=db;
-    document.querySelector('#identity-name').textContent=profile.name;
+    document.querySelector('#identity-name').textContent=profile.displayName||profile.name;
+    document.querySelector('.team-icon').innerHTML=avatar(profile);
     document.querySelector('#identity-title').textContent=profile.title;
-    document.querySelector('#identity-avatar').textContent=profile.name.slice(0,1);
+    document.querySelector('#identity-avatar').innerHTML=avatar(profile);
     document.querySelector('#identity-avatar').title=profile.title;
     document.querySelector('#demo-role-wrap').hidden=!demo;
     if(demo) demoRole.value=profile.id;
     logoutButton.hidden=demo;
   }
   document.querySelector('#crumb').textContent=pages[name].title;
-  document.querySelector('#nav').innerHTML='<p class="nav-label">Ruang kerja</p>'+Object.entries(pages).filter(([key])=>!privatePage(key)||assignable()).map(([key,value])=>`<a href="#${key}" class="nav-link" aria-label="${value.title}" title="${value.title}" ${key===name?'aria-current="page"':''}>${icon(value.icon)}<span>${value.title}</span></a>`).join('');
-  app.innerHTML=db ? ({dashboard,tracker:trackerPage,aktivitas:activityPage,feed:feedPage,riset:research,kalender:calendar,tugas:tasks,performa:performance,vip,strategi:marketing}[name])() : '<p class="empty">Data tidak dapat dimuat. Muat ulang halaman untuk mencoba lagi.</p>';
+  const sections=[['Ruang kerja',['dashboard','feed','riset','kalender','tugas','tracker']],['Analisis',['performa','strategi','vip']],['Akun',['aktivitas','profil']]];
+  document.querySelector('#nav').innerHTML=sections.map(([title,keys])=>`<p class="nav-label">${title}</p>`+keys.filter(key=>!privatePage(key)||assignable()).map(key=>{
+    const value=pages[key];
+    return `<a href="#${key}" class="nav-link" aria-label="${value.title}" title="${value.title}" ${key===name?'aria-current="page"':''}>${icon(value.icon)}<span>${value.title}</span></a>`;
+  }).join('')).join('');
+  app.innerHTML=db ? ({dashboard,profil:profilePage,tracker:trackerPage,aktivitas:activityPage,feed:feedPage,riset:research,kalender:calendar,tugas:tasks,performa:performance,vip,strategi:marketing}[name])() : '<p class="empty">Data tidak dapat dimuat. Muat ulang halaman untuk mencoba lagi.</p>';
   if(db && name==='aktivitas')loadActivity();
   if(db && name==='feed') startFeed();
   if(socialPage() && !db.demo && !platformConfig && !loadingConfig) readPlatformConfig();
@@ -825,6 +862,27 @@ app.addEventListener('click',e=>{
   if(target.dataset.feedPlatform){feed.platform=target.dataset.feedPlatform;resetFeed();render();return;}
   if(target.hasAttribute('data-feed-refresh')){startFeed(true);return;}
   if(target.dataset.researchTab) {resetSocial();researchTab=target.dataset.researchTab;render();return;}
+  if(target.dataset.decision){saveProfile({action:target.dataset.decision,user:target.dataset.user,requestId:target.dataset.request});return;}
+  if(target.hasAttribute('data-photo-remove')){saveProfile({action:'photo',photo:''});return;}
+  if(target.hasAttribute('data-prev-page') || target.hasAttribute('data-next-page')){
+    if(socialView.pending || !socialView.request)return;
+    const back=target.hasAttribute('data-prev-page'), trail=[...socialView.pageTrail];
+    const cursor=back?trail.pop():socialView.data.nextCursor;
+    if(!back)trail.push(socialView.request.cursor||'');
+    const request={...socialView.request,cursor};
+    const prev=socialView.data,prior=socialView.request;
+    resetSocial();socialView.pageTrail=trail;
+    runSocial(request).then(()=>{
+      if(!socialView.data && socialView.error && socialView.generation===generation){
+        socialView.data=prev;socialView.request=prior;
+        if(back)trail.push(cursor);else trail.pop();
+        document.querySelector('#social-results')?.replaceChildren();
+        if(socialPage())render();
+      }
+    });
+    const generation=socialView.generation;
+    return;
+  }
   if(target.hasAttribute('data-all-dates')){
     socialView.days=0;
     document.querySelector('#social-days').value='0';
@@ -866,6 +924,7 @@ app.addEventListener('click',e=>{
   if('layout' in target.dataset) {tableMode=!tableMode;render();}
 });
 app.addEventListener('change',e=>{
+  if(e.target.id==='profile-photo'){uploadPhoto(e.target.files[0]);return;}
   if(e.target.id==='tracker-stage'){trackerStage=e.target.value;document.querySelector('#tracker-rows').innerHTML=trackerRows();return;}
   if(e.target.id==='activity-actor'){auditActor=e.target.value;loadActivity();return;}
   if(e.target.id==='feed-brand'){feed.brand=e.target.value;resetFeed();render();return;}
@@ -892,6 +951,7 @@ app.addEventListener('input',e=>{
   if(name){filter[name]=e.target.value;document.querySelector('#calendar-results').innerHTML=calendarView(calendarItems());}
 });
 app.addEventListener('submit',async event=>{
+  if(event.target.id==='profile-name'){event.preventDefault();await saveProfile({action:'request',displayName:new FormData(event.target).get('displayName')});return;}
   if(event.target.id==='utm-form'){
     event.preventDefault();
     const data=new FormData(event.target),url=URL.parse(data.get('url')),slot=document.querySelector('#utm-output');

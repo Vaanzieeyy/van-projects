@@ -99,6 +99,10 @@
     {
       "source": "/api/activity",
       "destination": "/api/studio?studioPath=activity"
+    },
+    {
+      "source": "/api/profile",
+      "destination": "/api/studio?studioPath=profile"
     }
   ]
 }
