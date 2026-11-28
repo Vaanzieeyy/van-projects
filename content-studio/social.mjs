@@ -1,0 +1,156 @@
+const hour = 3_600_000;
+const fail = (message,status=400) => Object.assign(new Error(message),{status});
+const count = value => (typeof value==='number' || (typeof value==='string' && /^\d+$/.test(value))) && Number.isSafeInteger(Number(value)) && Number(value)>=0 ? Number(value) : null;
+const platforms = ['TikTok','Instagram'];
+const text = s => String(s??'').slice(0,500);
+const validId = id => typeof id==='string' && /^\d{5,24}$/.test(id);
+function link(raw, hosts) {
+  const url=URL.parse(raw);
+  return url?.protocol==='https:' && hosts.includes(url.hostname) ? url.href : '';
+}
+
+function imageUrl(raw) {
+  const url=typeof raw==='string' && URL.parse(raw);
+  return url?.protocol==='https:' && /(?:^|\.)(?:fbcdn\.net|cdninstagram\.com|tiktokcdn(?:-us|-eu)?\.com|tiktokv\.com|tiktokcdn-in\.com|tiktokcdnrow\.com)$/.test(url.hostname) ? url.href : '';
+}
+
+export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
+  const version=env.META_GRAPH_VERSION || 'v23.0';
+  const igId=env.INSTAGRAM_BUSINESS_ID;
+  const metaToken=env.META_ACCESS_TOKEN;
+  const dashboard=()=>({
+    tiktokSearch:Boolean(env.TIKAPI_KEY),tiktokTracking:Boolean(env.TIKTOK_ACCESS_TOKEN),
+    instagram:Boolean(metaToken && validId(igId))
+  });
+  async function remote(url,options={}) {
+    let res;
+    try { res=await request(url,{...options,redirect:'error',signal:AbortSignal.timeout(8000)}); }
+    catch { throw fail('Platform belum merespons. Coba lagi sebentar.',502); }
+    const data=await res.json().catch(()=>null);
+    if (res.status===429 || [4,17,32,613].includes(data?.error?.code)) throw fail('Kuota platform sedang dibatasi. Jeda pembaruan dan coba lagi nanti.',429);
+    if (!res.ok || !data || data.error && data.error.code!=='ok') {
+      if ([401,403].includes(res.status) || [10,190,200].includes(data?.error?.code)) throw fail('Akses platform ditolak. Admin perlu memeriksa token dan izin aplikasi.',502);
+      throw fail('Platform tidak dapat menyediakan data untuk permintaan ini.',502);
+    }
+    return data;
+  }
+  function graph(path,params) {
+    if (!dashboard().instagram) throw fail('Hubungkan META_ACCESS_TOKEN dan INSTAGRAM_BUSINESS_ID untuk memakai Instagram.',503);
+    if (!/^v\d+\.\d+$/.test(version)) throw fail('Periksa META_GRAPH_VERSION pada server.',503);
+    const url=new URL('https://graph.facebook.com/'+version+'/'+path);
+    url.search=new URLSearchParams(params);
+    return remote(url,{headers:{Authorization:'Bearer '+metaToken}});
+  }
+  function tiktok(path,fields,payload) {
+    if (!env.TIKTOK_ACCESS_TOKEN) throw fail('Hubungkan TIKTOK_ACCESS_TOKEN milik akun brand dengan izin video.list.',503);
+    return remote('https://open.tiktokapis.com/v2/video/'+path+'/?fields='+fields,{
+      method:'POST',headers:{Authorization:'Bearer '+env.TIKTOK_ACCESS_TOKEN,'Content-Type':'application/json'},
+      body:JSON.stringify(payload)
+    });
+  }
+  const memo=new Map();
+  async function search(input) {
+    const {platform,days=7,mode='keyword'}=input??{};
+    const keyword=String(input?.keyword??'').trim().replace(/^#/,'');
+    if (!['keyword','account'].includes(mode) || !platforms.includes(platform) || !keyword || keyword.length>80 || ![1,7,30].includes(days)) throw fail('Pilih platform, kata kunci 1–80 karakter, dan rentang waktu.');
+    if(mode==='account' && !/^[A-Za-z0-9._]{1,30}$/.test(keyword)) throw fail('Masukkan handle akun tanpa @.');
+    const tag=keyword.replace(/\s+/gu,'');
+    if (platform==='Instagram' && mode==='keyword' && !/^[\p{L}\p{N}_]+$/u.test(tag)) throw fail('Hashtag Instagram hanya dapat menggunakan huruf, angka, dan garis bawah.');
+    const key=JSON.stringify([platform,mode,(platform==='Instagram'?tag:keyword).toLowerCase()]);
+    const start=now();
+    let entry=memo.get(key);
+    if (!entry || start-entry.time>=60000) {
+      const getItems=async()=>{
+        if (platform==='Instagram') {
+          let records;
+          if (mode==='account') {
+            const fields='business_discovery.username('+keyword+'){username,media.limit(50){id,caption,permalink,timestamp,media_type,media_url,thumbnail_url,like_count,comments_count}}';
+            const response=await graph(igId,{fields});
+            if (!response.business_discovery) throw fail('Profil bisnis atau kreator Instagram tidak ditemukan.',404);
+            records=response.business_discovery.media?.data ?? [];
+          } else {
+            const tags=await graph('ig_hashtag_search',{user_id:igId,q:tag});
+            const id=tags.data?.[0]?.id;
+            if (!validId(id)) return [];
+            const response=await graph(id+'/top_media',{user_id:igId,fields:'id,caption,permalink,timestamp,media_type,media_url,like_count,comments_count',limit:50});
+            records=response.data;
+          }
+          if (!Array.isArray(records)) throw fail('Format hasil Instagram tidak dikenali.',502);
+          return records.map(v=>({title:text(v.caption)||'#'+tag,author:mode==='account'?keyword:'',image:imageUrl(v.media_type==='VIDEO'?v.thumbnail_url:v.media_url),url:link(v.permalink,['www.instagram.com','instagram.com']),date:Date.parse(v.timestamp),likes:count(v.like_count),comments:count(v.comments_count),views:null}));
+        }
+        if (!env.TIKAPI_KEY) throw fail('Hubungkan TIKAPI_KEY untuk mencari video TikTok di dalam Marketingku.',503);
+        const tikapi=(path,params)=>remote('https://api.tikapi.io/public/'+path+'?'+new URLSearchParams(params),{headers:{'X-API-KEY':env.TIKAPI_KEY}});
+        let data;
+        if (mode==='account') {
+          const profile=await tikapi('check',{username:keyword});
+          const secUid=profile.userInfo?.user?.secUid;
+          if (!secUid) throw fail('Profil TikTok tidak tersedia.',404);
+          data=await tikapi('posts',{secUid,count:'30'});
+        } else {
+          data=await tikapi('search/videos',{query:keyword,country:'id'});
+        }
+        const records=data.itemList ?? data.item_list ?? data.data?.itemList ?? data.data;
+        if (!Array.isArray(records)) throw fail('Format hasil TikAPI tidak dikenali.',502);
+        return records.map(row=>{
+          const v=row.item ?? row.aweme_info ?? row;
+          const author=v.author?.uniqueId ?? v.author?.unique_id;
+          const id=v.id ?? v.aweme_id;
+          const stats=v.stats ?? v.statistics ?? {};
+          return {author:text(author),image:imageUrl(v.video?.cover?.url_list?.[0] ?? v.video?.cover),title:text(v.desc)||'Video TikTok',url:validId(id)&&/^[\w.-]+$/.test(author||'')?'https://www.tiktok.com/@'+author+'/video/'+id:'',
+            date:Number(v.createTime??v.create_time)*1000,views:count(stats.playCount??stats.play_count),likes:count(stats.diggCount??stats.digg_count),comments:count(stats.commentCount??stats.comment_count)};
+        });
+      };
+      entry={time:start,promise:getItems()};
+      if (memo.size>=100) memo.delete(memo.keys().next().value);
+      memo.set(key,entry);
+    }
+    let raw;
+    try {raw=await entry.promise;} catch(error){if(memo.get(key)===entry)memo.delete(key);throw error;}
+    const list=raw.filter(v=>v.url && Number.isFinite(v.date) && v.date<=entry.time && v.date>=entry.time-days*24*hour);
+    const rows=[...new Map(list.map(v=>[v.url,v])).values()].map(v=>{
+      const n=platform==='TikTok'?v.views:v.comments;
+      return {...v,publishedAt:new Date(v.date).toISOString(),rate:n===null?null:n/Math.max(1,(entry.time-v.date)/hour)};
+    }).sort((a,b)=>(b.rate??-1)-(a.rate??-1) || b.date-a.date).slice(0,25);
+    return {platform,mode,keyword:mode==='account'?'@'+keyword:platform==='Instagram'?'#'+tag:keyword,days,rows,fetchedAt:new Date(entry.time).toISOString()};
+  }
+  async function uploads(platform) {
+    if(platform==='TikTok') {
+      const {data}=await tiktok('list','id,title,share_url',{max_count:20});
+      return (data?.videos??[]).filter(v=>validId(v.id)).map(v=>({id:v.id,title:text(v.title)||v.id}));
+    }
+    if(platform!=='Instagram') throw fail('Pilih TikTok atau Instagram.');
+    const data=await graph(igId+'/media',{fields:'id,caption',limit:25});
+    return (data.data??[]).filter(v=>validId(v.id)).map(v=>({id:v.id,title:text(v.caption)||v.id}));
+  }
+  async function snapshot(platform,id) {
+    if (!validId(id)) throw fail('Pilih unggahan atau masukkan ID media berupa angka.');
+    if (platform==='TikTok') {
+      const {data}=await tiktok('query','id,share_url,view_count,comment_count,like_count,share_count',{filters:{video_ids:[id]}});
+      const v=data?.videos?.find(v=>v.id===id);
+      if (!v) throw fail('Video tidak ditemukan pada akun TikTok yang memberi izin.',404);
+      return {views:count(v.view_count),likes:count(v.like_count),comments:count(v.comment_count),shares:count(v.share_count),saves:null,url:link(v.share_url,['www.tiktok.com','tiktok.com'])};
+    }
+    if(platform!=='Instagram') throw fail('Pelacakan tersedia untuk TikTok dan Instagram.');
+    const v=await graph(id,{fields:'id,owner,permalink,like_count,comments_count'});
+    if(String(v.owner?.id)!==igId) throw fail('Pilih unggahan dari akun Instagram yang terhubung.',403);
+    const counters=await Promise.all(['views','shares','saved'].map(async metric=>{
+      try {
+        const insights=await graph(id+'/insights',{metric});
+        return count(insights.data?.find(m=>m.name===metric)?.values?.[0]?.value);
+      } catch {return null;}
+    }));
+    return {views:counters[0],shares:counters[1],saves:counters[2],likes:count(v.like_count),comments:count(v.comments_count),url:link(v.permalink,['www.instagram.com','instagram.com'])};
+  }
+  return {dashboard,search,uploads,snapshot};
+}
+
+export function recordSnapshot(item,mediaId,values,started,expectedBinding) {
+  if ((item.tracking?.mediaId??null)!==expectedBinding && item.tracking?.mediaId!==mediaId) throw fail('Tautan unggahan sudah berubah. Muat ulang halaman.',409);
+  if (!['views','likes','comments','shares','saves'].some(k=>values[k]!=null)) throw fail('Platform belum menyediakan metrik unggahan ini.',502);
+  const previous=item.tracking?.mediaId===mediaId ? item.tracking : null;
+  if (previous && previous.capturedAt>=started) return previous;
+  const day=new Date(Date.parse(started)+7*3600000).toISOString().slice(0,10);
+  const history=(previous?.history??[]).filter(h=>h.day!==day).slice(-29);
+  history.push({day,capturedAt:started,...values});
+  return item.tracking={platform:item.channel,mediaId,capturedAt:started,...values,history};
+}

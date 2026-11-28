@@ -4,7 +4,7 @@ const fields = {
   tasks: ['title','contentId','owner','due','status','result','evidence','instructions','strategyId'],
   research: ['title','channel','status','source','notes','audience','angle','measure']
 };
-const numeric = ['views','clicks','orders','revenue','spend','kpiValue'];
+const numeric = ['views','likes','comments','shares','saves','clicks','orders','revenue','spend','kpiValue'];
 function fail(message,status=400) {
   return Object.assign(new Error(message),{status});
 }
@@ -25,10 +25,12 @@ export const profiles = {
   reva:{id:'reva',name:'Reva',title:'Digital Marketing',canEdit:true}
 };
 
+const starterCompetitors = ['Roaming','Hanke','Danke'].map(name=>({id:name.toLowerCase(),name,TikTok:'',Instagram:''}));
 export function workspaceState(db, profile, demo) {
   const own = item => item.owner === profile.name;
   return {
     profile,demo,
+    competitors:db.competitors ?? starterCompetitors,
     research:db.research,
     content:profile.canEdit ? db.content.filter(own) : db.content,
     tasks:profile.canEdit ? db.tasks.filter(own) : db.tasks,
@@ -85,6 +87,23 @@ function completeTask(item,previous,profile) {
 export function applyChange(db, path, method, input, createId, profile) {
   const parts = path.split('/').filter(Boolean);
   const [,group,id,mode] = parts;
+  if (path==='/api/competitors' && method==='POST') {
+    if (!profile?.canAssign) throw fail('Vanza mengelola daftar akun kompetitor.',403);
+    const name=String(input?.name??'').trim();
+    const handles={};
+    if (!name || name.length>70) throw fail('Isi nama brand sepanjang 1–70 karakter.');
+    for (const platform of ['TikTok','Instagram']) {
+      const value=String(input?.[platform]??'').trim().replace(/^@/,'');
+      if (value && !/^[a-z0-9._]{1,30}$/i.test(value)) throw fail('Periksa handle '+platform+'.');
+      handles[platform]=value;
+    }
+    const rows=db.competitors ??= structuredClone(starterCompetitors);
+    const existing=rows.find(r=>r.name.toLowerCase()===name.toLowerCase());
+    if(existing) return Object.assign(existing,handles);
+    const entry={id:createId(),name,...handles};
+    rows.push(entry);
+    return entry;
+  }
   if (parts[0] !== 'api' || !groups.has(group) || parts.length > 4 || (mode && !(group === 'content' && mode === 'metrics' && method === 'PUT'))) throw fail('Halaman tidak ditemukan.',404);
   if (!['POST','PUT','DELETE'].includes(method) || (method === 'POST' ? id : !id)) throw fail('Metode tidak tersedia.',405);
   if (!profile || (group==='tasks' && !profile.canAssign && method!=='PUT') || (group==='marketing' && !profile.canAssign)) throw fail('Akses ini hanya untuk Vanza.',403);
@@ -126,7 +145,9 @@ export function applyChange(db, path, method, input, createId, profile) {
     item.metrics = {...metrics,notes,updatedAt:new Date().toISOString(),reportedBy:profile.name};
     return item;
   }
-  Object.assign(item,changes());
+  const patch=changes();
+  if (group==='content' && item.tracking && item.channel!==patch.channel) delete item.tracking;
+  Object.assign(item,patch);
   return item;
 }
 

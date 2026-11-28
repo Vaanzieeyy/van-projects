@@ -71,6 +71,26 @@
     {
       "source": "/api/trends/tiktok",
       "destination": "/api/studio?studioPath=trends/tiktok"
+    },
+    {
+      "source": "/api/social/status",
+      "destination": "/api/studio?studioPath=social/status"
+    },
+    {
+      "source": "/api/social/search",
+      "destination": "/api/studio?studioPath=social/search"
+    },
+    {
+      "source": "/api/social/uploads",
+      "destination": "/api/studio?studioPath=social/uploads"
+    },
+    {
+      "source": "/api/social/sync",
+      "destination": "/api/studio?studioPath=social/sync"
+    },
+    {
+      "source": "/api/competitors",
+      "destination": "/api/studio?studioPath=competitors"
     }
   ]
 }

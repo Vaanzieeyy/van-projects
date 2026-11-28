@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {socialService,recordSnapshot} from '../social.mjs';
+import {applyChange,workspaceState,profiles} from '../state.mjs';
+const now=Date.parse('2026-11-28T03:00:00Z');
+const current=()=>now;
+const make=(id,h,views)=>({id,desc:'koper '+id,author:{uniqueId:'brand'},createTime:(now-h*3600000)/1000,stats:{playCount:views,commentCount:0}});
+test('keyword, periode dan kecepatan TikTok memakai hasil provider dan cache',async()=>{
+  let calls=0;
+  const service=socialService({env:{TIKAPI_KEY:'unit-test'},now:current,request:async(url,opts)=>{
+    assert.equal(new URL(url).searchParams.get('query'),'koper');assert.equal(opts.headers['X-API-KEY'],'unit-test');calls++;
+    return Response.json({itemList:[make('12345678',1,100),make('12345679',10,500),make('12345670',48,9999)]});
+  }});
+  const q={platform:'TikTok',keyword:'koper',days:1};
+  const result=await service.search(q);
+  assert.deepEqual(result.rows.map(v=>v.rate),[100,50]);
+  assert.equal(result.rows[0].comments,0);
+  assert.equal((await service.search({...q,days:7})).rows.length,3);
+  assert.equal(calls,1);
+});
+test('akun Instagram dan hashtag menggunakan jalur terpisah',async()=>{
+  const calls=[];
+  const service=socialService({env:{INSTAGRAM_BUSINESS_ID:'12345',META_ACCESS_TOKEN:'test'},now:current,request:async(url,opts)=>{
+    const u=new URL(url);calls.push(u);assert.equal(opts.headers.Authorization,'Bearer test');
+    const sample={id:'123456',caption:'packing',permalink:'https://www.instagram.com/p/test/',timestamp:'2026-11-27T03:00:00Z',comments_count:24};
+    if(u.searchParams.get('fields')?.includes('business_discovery'))return Response.json({business_discovery:{media:{data:[sample]}}});
+    if(u.pathname.endsWith('ig_hashtag_search'))return Response.json({data:[{id:'45678'}]});
+    return Response.json({data:[sample]});
+  }});
+  assert.equal((await service.search({platform:'Instagram',keyword:'koper kabin'})).rows[0].rate,1);
+  assert.equal(calls[0].searchParams.get('q'),'koperkabin');
+  assert.equal((await service.search({platform:'Instagram',keyword:'tokokoper',mode:'account'})).rows[0].author,'tokokoper');
+  assert.equal(calls.length,3);
+});
+test('snapshot TikTok menyimpan nol, pemisahan hari WIB dan menolak binding kadaluarsa',async()=>{
+  const s=socialService({env:{TIKTOK_ACCESS_TOKEN:'test'},request:async(url,opts)=>{
+    assert.deepEqual(JSON.parse(opts.body).filters.video_ids,['123456789']);
+    return Response.json({error:{code:'ok'},data:{videos:[{id:'123456789',view_count:0,comment_count:8}]}});
+  }});
+  const values=await s.snapshot('TikTok','123456789');
+  const item={channel:'TikTok'};const save=(d,v)=>recordSnapshot(item,'123456789',{...values,views:v},d,item.tracking?.mediaId??null);
+  save('2026-11-27T16:59:00.000Z',0);save('2026-11-27T17:00:00.000Z',5);save('2026-11-27T17:10:00.000Z',9);
+  assert.deepEqual(item.tracking.history.map(h=>[h.day,h.views]),[['2026-11-27',0],['2026-11-28',9]]);
+  assert.equal(item.tracking.saves,null);
+  assert.throws(()=>recordSnapshot(item,'987654321',values,new Date().toISOString(),'different'),{status:409});
+});
+test('watchlist awal tanpa asumsi handle dan penulisan khusus Vanza',()=>{
+  const db={content:[],tasks:[],research:[],marketing:[]};
+  assert.equal(workspaceState(db,profiles.reva,false).competitors.length,3);
+  const payload={name:'Hanke',TikTok:'@brand_demo'};
+  const save=p=>applyChange(db,'/api/competitors','POST',payload,()=> 'id',p);
+  assert.throws(()=>save(profiles.reva),{status:403});save(profiles.vanza);
+  assert.equal(db.competitors.find(c=>c.name==='Hanke').TikTok,'brand_demo');
+});
+test('Instagram membutuhkan pemilik yang sesuai dan menjaga null untuk insight yang tidak tersedia',async()=>{
+  let owner='67890';
+  const s=socialService({env:{INSTAGRAM_BUSINESS_ID:'12345',META_ACCESS_TOKEN:'test'},request:async(url)=>{
+    if(url.pathname.endsWith('/insights'))return url.searchParams.get('metric')==='views'?Response.json({data:[{name:'views',values:[{value:1200}]}]}):Response.json({error:{code:100}},{status:400});
+    return Response.json({owner:{id:owner},comments_count:0,like_count:24,permalink:'https://www.instagram.com/p/demo/'});
+  }});
+  await assert.rejects(s.snapshot('Instagram','123456789'),{status:403});
+  owner='12345';
+  const snap=await s.snapshot('Instagram','123456789');
+  assert.equal(snap.views,1200);assert.equal(snap.comments,0);assert.equal(snap.saves,null);
+});

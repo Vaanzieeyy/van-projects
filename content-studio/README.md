@@ -72,3 +72,25 @@ Buka **Riset → Pantau tren**. Pilih sumber dan cari topik di daftar. **Jadikan
 | [TikTok oEmbed](https://developers.tiktok.com/doc/embed-videos/) | Temukan referensi di Creative Center, lalu tempel URL lengkap video publik dari TikTok untuk mengambil judul dan kreator. Penilaian relevansi serta pemilihan video dilakukan oleh tim. |
 
 Panel memuat data saat tab tren dibuka. Respons sukses disimpan sementara selama 15 menit per instans server. Jika sumber gagal, aplikasi menandai hasil terakhir dengan waktu aslinya hingga 24 jam jika masih tersedia di instans tersebut. Sumber lain tetap dapat digunakan. API key hanya dibaca oleh server.
+
+## Tren sosial, kompetitor dan pelacakan publikasi
+
+Di **Riset → Cari tren**, pilih TikTok (keyword) atau Instagram (hashtag), kemudian rentang 24 jam, 7 hari, atau 30 hari. Daftar menampilkan hasil pencarian yang berada dalam periode itu. TikTok diurutkan berdasarkan tayangan per jam sejak terbit dan Instagram berdasarkan komentar per jam. Pembagi minimal satu jam. Peringkat berlaku dalam sampel hasil platform. Tombol perbarui otomatis mengambil data setiap 60 detik selama halaman riset terlihat. Akurasi waktu mengikuti pembaruan provider. Pencarian yang sama berbagi cache satu menit per instans. Untuk menghentikan permintaan berikutnya, matikan centang pembaruan.
+
+**Feed kompetitor** menyediakan kartu Roaming, Hanke, dan Danke. Vanza menggunakan **Kelola brand** untuk memasukkan handle yang telah dikonfirmasi atau menambahkan brand. Brand dengan handle menampilkan feed akun. Tanpa handle, aplikasi mencari penyebutan dengan nama brand dan kata “koper”. Reva bisa menyimpan temuan, sumber, serta angka yang tersedia ke pustaka riset. Tautan “Buka … di TikTok/Instagram” juga tersedia jika integrasi belum diaktifkan.
+
+### Aktifkan integrasi di Vercel
+
+Gunakan **marketingkuv1 → Environment Variables → Production**, simpan variabel berikut, lalu deploy ulang. Nama variabel dan status pengisian dapat dilihat di **Riset → Cari tren → Koneksi platform**. Status “Kredensial tersedia” berarti variabel sudah diisi. Permintaan pertama ke platform memeriksa izin sebenarnya.
+
+| Kegunaan | Variabel dan akses |
+|---|---|
+| Pencarian video TikTok dan feed publik kompetitor | `TIKAPI_KEY` dari akun [TikAPI](https://tikapi.io/). Penyedia pihak ketiga ini mendukung public search, profil, dan posts. Pencarian dan pembaruan otomatis menggunakan kuota paket provider. |
+| Metrik video TikTok milik brand | `TIKTOK_ACCESS_TOKEN`, user access token untuk akun brand dari aplikasi [TikTok Display API](https://developers.tiktok.com/doc/display-api-overview/). Aktifkan izin `video.list` dan dapatkan persetujuan pemilik akun melalui Login Kit. Ganti atau perbarui token sebelum kedaluwarsa. |
+| Instagram hashtag, profil bisnis kompetitor dan insight brand | `META_ACCESS_TOKEN` dan `INSTAGRAM_BUSINESS_ID`. Gunakan [Instagram API with Facebook Login](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/) untuk akun profesional yang terhubung ke Facebook Page. Gunakan user token dengan akses ke Page, `instagram_basic`, `pages_read_engagement`, dan `instagram_manage_insights` untuk insight. Pencarian hashtag publik membutuhkan persetujuan fitur Instagram Public Content Access sesuai penggunaan dan mode aplikasi. Perhatikan batas pencarian hashtag unik Meta. ID adalah IG User ID numerik. Versi Graph default v23.0 dapat diatur melalui `META_GRAPH_VERSION`. |
+
+**Performa → Unggahan tayang** menampilkan konten TikTok dan Instagram berstatus Tayang. Reva memilih **Tautkan unggahan → Pilih dari akun brand** atau memasukkan ID media. Klik **Sinkronkan metrik** untuk menyimpan jumlah tayangan, suka, komentar, bagikan dan simpan yang dikembalikan API. TikTok Display API menyediakan tayangan, suka, komentar dan bagikan. Instagram bergantung pada jenis media dan izin insight. Sel yang tidak tersedia ditampilkan sebagai tanda pisah. Sinkronisasi dilakukan atas permintaan. Sistem menyimpan snapshot terakhir per tanggal WIB hingga 30 tanggal pengambilan. Manual dan API memiliki kolom terpisah di CSV. Mengganti unggahan akan memulai riwayat baru. Vanza dapat meninjau angka dan riwayatnya.
+
+Dashboard memakai bukti yang tersedia untuk menyarankan tindak lanjut, misalnya menguji variasi video dengan rasio bagikan per 1.000 tayangan tertinggi pada platform yang sama. Tombol pada rekomendasi membuka data asal. **Performa → Buat tautan kampanye (UTM)** menyiapkan URL untuk mengukur sumber, medium, dan kampanye di alat analitik tujuan.
+
+Setelah ada dua pengambilan berbeda pada pencarian aktif, pilih **Kenaikan sejak pembaruan terakhir** untuk mengurutkan selisih tayangan TikTok atau komentar Instagram. Kartu menunjukkan besarnya perubahan dan jarak waktu pengamatan. Berganti kata kunci, akun, atau periode memulai pengamatan baru.

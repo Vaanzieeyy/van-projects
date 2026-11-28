@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { applyChange, workspaceState } from './state.mjs';
+import { socialService, recordSnapshot } from './social.mjs';
 import { trendService } from './trends.mjs';
 import { accountAuth } from './auth.mjs';
 
@@ -28,6 +29,7 @@ async function body(request) {
 const html = new URL('./public/index.html',import.meta.url);
 
 export function studioHandler({store, secureCookie=false, passwords={}, staticResponse}) {
+  const social=socialService();
   const trends=trendService();
   const auth=accountAuth({store,passwords,secureCookie,accountRevision:process.env.STUDIO_ACCOUNT_REVISION || '1'});
   return async (req,res) => {
@@ -50,6 +52,28 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
         if (path==='/api/logout' && req.method==='POST') return send(200,{ok:true},{'Set-Cookie':await auth.logout(req)});
         const viewer=await auth.profile(req);
         if (!viewer) throw fail('Silakan masuk terlebih dahulu.',401);
+        if (path==='/api/social/status' && req.method==='GET') return send(200,social.dashboard());
+        if (path==='/api/social/search' && req.method==='POST') return send(200,await social.search(await body(req)));
+        if (path==='/api/social/uploads' && req.method==='POST' && viewer.canEdit) return send(200,await social.uploads((await body(req))?.platform));
+        if (path==='/api/social/sync' && req.method==='POST') {
+          if (!viewer.canEdit) throw fail('Sinkronisasi hanya tersedia untuk PIC konten.',403);
+          const {id,mediaId}=await body(req) || {};
+          const current=await store().get();
+          const item=current.content.find(c=>c.id===id && c.owner===viewer.name);
+          if (!item || item.status!=='Tayang') throw fail('Pilih konten tayang milik Anda.');
+          const started=new Date().toISOString();
+          const expected=item.tracking?.mediaId??null;
+          const values=await social.snapshot(item.channel,mediaId);
+          const result=await store().change(db=>{
+            const user=auth.profileIn(req,db);
+            const row=db.content.find(c=>c.id===id);
+            if (!user?.canEdit || !row || row.owner!==user.name) throw fail('Akses sinkronisasi berakhir.',403);
+            if (row.channel!==item.channel || row.status!=='Tayang') throw fail('Data konten telah berubah.',409);
+            if (db.content.some(c=>c.id!==id && c.tracking?.platform===row.channel && c.tracking.mediaId===mediaId)) throw fail('Unggahan sudah terhubung ke konten lain.',409);
+            return recordSnapshot(row,mediaId,values,started,expected);
+          });
+          return send(200,result);
+        }
         if (path==='/api/trends' && req.method==='GET') return send(200,await trends.list());
         if (path==='/api/trends/tiktok' && req.method==='POST') {
           return send(200,await trends.tiktok((await body(req))?.url));
