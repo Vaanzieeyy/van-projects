@@ -407,7 +407,7 @@ function socialResults() {
   const movement=result.rows.some(v=>v.gain!=null);
   const display=result.rows.map((v,index)=>({v,index}));
   if(s.sort==='recent' && movement)display.sort((a,b)=>(b.v.gain??-Infinity)-(a.v.gain??-Infinity));
-  return `<div class="social-summary"><strong>${esc(result.keyword)} · ${result.rows.length} unggahan</strong><span>${completedDate(result.fetchedAt)} · ${result.days} hari terakhir</span></div>
+  return `<div class="social-summary"><strong>${esc(result.keyword)} · ${result.rows.length} unggahan</strong><span>${completedDate(result.fetchedAt)} · ${result.days?result.days+' hari terakhir':'Semua tanggal'}</span></div>
     ${s.error?'<p class="feed-notice" role="status">'+esc(s.error)+'</p>':''}
     <div class="sort-tools"><label>Urutkan <select id="social-sort" aria-label="Urutkan hasil"><option value="average">Rata-rata per jam sejak terbit</option><option value="recent" ${movement?'':'disabled'} ${movement && s.sort==='recent'?'selected':''}>Kenaikan sejak pembaruan terakhir</option></select></label></div>
     <p class="social-caption">${movement?'Selisih pada kartu membandingkan dua pembaruan dari sumber yang sama.':'Kenaikan terbaru tersedia setelah dua pembaruan untuk unggahan yang sama.'} Rata-rata ${basis} memakai pembagi minimal satu jam.</p>
@@ -421,7 +421,7 @@ function socialResults() {
         ${v.image?`<p>${esc(v.title)}</p>`: ''}<div class="post-stats">${details.map(([label,n])=>`<span title="${esc(label)}"><b>${compactMetrics.format(n)}</b> ${label}</span>`).join('')}</div>
         <div class="post-rate">${v.rate==null?'Laju belum tersedia':number.format(Math.round(v.rate*10)/10)+' '+basis+'/jam'}${v.gain==null?'':`<small>${v.gain>0?'+':''}${number.format(v.gain)} ${basis} dalam ${v.minutes} menit</small>`}</div>
         ${brief?action('research',brief.id,'Lihat catatan'):editable()?`<button class="button" data-save-post="${index}">Simpan ke riset</button>`:''}</div></article>`;
-    }).join('')}</div>${result.rows.length?'':'<p class="empty">Belum ada unggahan dalam periode ini. Coba periode lebih panjang atau kata kunci lain.</p>'}`;
+    }).join('')}</div>${result.rows.length?'':`<div class="empty"><p>${result.sourceCount===0?'Platform mengembalikan daftar kosong untuk pencarian ini.':result.usableCount===0?'Platform mengirim hasil, tetapi tautan atau waktu terbitnya belum dapat divalidasi.':number.format(result.usableCount)+' hasil dengan tanggal terbit yang valid berada di luar periode pilihan.'}</p>${result.days && result.usableCount?'<button type="button" class="button" data-all-dates>Lihat hasil semua tanggal</button>':''}</div>`}`;
 }
 function socialDiscovery() {
   const competitor=researchTab==='competitor';
@@ -432,7 +432,7 @@ function socialDiscovery() {
       '<div class="panel-head"><div><h2>Cari tren sosial</h2><p>Bandingkan unggahan berdasarkan waktu terbit dan interaksi publik.</p></div></div>'}
       <form id="social-search" class="social-controls"><label class="form-field"><span>Platform</span><select id="social-platform" aria-label="Platform pencarian">${options(['TikTok','Instagram'],socialView.platform)}</select></label>
       ${competitor?'':`<label class="form-field social-query"><span>${socialView.platform==='Instagram'?'Hashtag':'Kata kunci'}</span><input name="keyword" required maxlength="80" placeholder="${socialView.platform==='Instagram'?'Mis. tipskoper':'Mis. packing koper kabin'}" value="${esc(socialView.keyword)}"></label>`}
-      <label class="form-field"><span>Periode unggahan</span><select id="social-days" aria-label="Periode unggahan">${options([[1,'24 jam'],[7,'7 hari'],[30,'30 hari']].map(([n,l])=>[String(n),l]),String(socialView.days))}</select></label>
+      <label class="form-field"><span>Periode unggahan</span><select id="social-days" aria-label="Periode unggahan">${options([[1,'24 jam'],[7,'7 hari'],[30,'30 hari'],[0,'Semua tanggal']].map(([n,l])=>[String(n),l]),String(socialView.days))}</select></label>
       <button class="button primary">${competitor?'Tampilkan feed':'Cari unggahan'}</button></form>
       <div class="live-tools"><label><input type="checkbox" id="social-auto" ${socialView.auto?'checked':''}> Perbarui tiap 60 detik saat tab aktif</label></div>
       <div id="social-results" aria-live="polite">${socialResults()}</div><div id="social-connections">${configHelp()}</div></section>${competitor?'':`<aside class="panel library-aside">${panelHead('Riset terakhir','Catatan kerja tim')}
@@ -825,6 +825,12 @@ app.addEventListener('click',e=>{
   if(target.dataset.feedPlatform){feed.platform=target.dataset.feedPlatform;resetFeed();render();return;}
   if(target.hasAttribute('data-feed-refresh')){startFeed(true);return;}
   if(target.dataset.researchTab) {resetSocial();researchTab=target.dataset.researchTab;render();return;}
+  if(target.hasAttribute('data-all-dates')){
+    socialView.days=0;
+    document.querySelector('#social-days').value='0';
+    document.querySelector('#social-search').requestSubmit();
+    return;
+  }
   if(target.dataset.presetQuery){
     socialView.keyword=target.dataset.presetQuery;
     const form=document.querySelector('#social-search');form.elements.keyword.value=socialView.keyword;form.requestSubmit();return;

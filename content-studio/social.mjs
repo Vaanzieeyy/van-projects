@@ -52,7 +52,7 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
   async function search(input) {
     const {platform,days=7,mode='keyword'}=input??{};
     const keyword=String(input?.keyword??'').trim().replace(/^#/,'');
-    if (!['keyword','account'].includes(mode) || !platforms.includes(platform) || !keyword || keyword.length>80 || ![1,7,30].includes(days)) throw fail('Pilih platform, kata kunci 1–80 karakter, dan rentang waktu.');
+    if (!['keyword','account'].includes(mode) || !platforms.includes(platform) || !keyword || keyword.length>80 || ![0,1,7,30].includes(days)) throw fail('Pilih platform, kata kunci 1–80 karakter, dan rentang waktu.');
     if(mode==='account' && !/^[A-Za-z0-9._]{1,30}$/.test(keyword)) throw fail('Masukkan handle akun tanpa @.');
     const tag=keyword.replace(/\s+/gu,'');
     if (platform==='Instagram' && mode==='keyword' && !/^[\p{L}\p{N}_]+$/u.test(tag)) throw fail('Hashtag Instagram hanya dapat menggunakan huruf, angka, dan garis bawah.');
@@ -106,12 +106,13 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
     }
     let raw;
     try {raw=await entry.promise;} catch(error){if(memo.get(key)===entry)memo.delete(key);throw error;}
-    const list=raw.filter(v=>v.url && Number.isFinite(v.date) && v.date<=entry.time && v.date>=entry.time-days*24*hour);
+    const usable=raw.filter(v=>v.url && Number.isFinite(v.date) && v.date>0 && v.date<=entry.time);
+    const list=days===0?usable:usable.filter(v=>v.date>=entry.time-days*24*hour);
     const rows=[...new Map(list.map(v=>[v.url,v])).values()].map(v=>{
       const n=platform==='TikTok'?v.views:v.comments;
       return {...v,publishedAt:new Date(v.date).toISOString(),rate:n===null?null:n/Math.max(1,(entry.time-v.date)/hour)};
     }).sort((a,b)=>(b.rate??-1)-(a.rate??-1) || b.date-a.date).slice(0,25);
-    return {platform,mode,keyword:mode==='account'?'@'+keyword:platform==='Instagram'?'#'+tag:keyword,days,rows,fetchedAt:new Date(entry.time).toISOString()};
+    return {platform,mode,keyword:mode==='account'?'@'+keyword:platform==='Instagram'?'#'+tag:keyword,days,rows,sourceCount:raw.length,usableCount:usable.length,fetchedAt:new Date(entry.time).toISOString()};
   }
   async function uploads(platform) {
     if(platform==='TikTok') {
