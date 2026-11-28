@@ -288,18 +288,41 @@ function tiktokPanel() {
     ${tiktokVideo?`<div class="video-reference"><a class="trend-title" target="_blank" rel="noopener noreferrer" href="${esc(tiktokVideo.url)}">${esc(tiktokVideo.title)}</a><p>Kreator · ${esc(tiktokVideo.detail)}</p>${editable()?'<button class="button" data-tiktok-save>Jadikan riset</button>':''}</div>`:''}</div></aside>`;
 }
 
-const feed={queued:new Map(),seenPages:new Set(),platform:'TikTok',brand:'',result:null,message:'',pending:false,checked:0,generation:0};
+function playerUrl(raw,platform){
+  let link;
+  try{link=new URL(raw);}catch{return '';}
+  if(link.protocol!=='https:' || link.port || link.username || link.password)return '';
+  if(['www.tiktok.com','tiktok.com','m.tiktok.com'].includes(link.hostname)){
+    const id=/^\/@[\w.-]+\/video\/(\d{5,24})\/?$/.exec(link.pathname)?.[1];
+    return id?'https://www.tiktok.com/player/v1/'+id+'?autoplay=1':'';
+  }
+  const id=/^\/videos\/watch\/([a-f0-9-]{36})$/i.exec(link.pathname)?.[1];
+  return platform==='PeerTube' && id?link.origin+'/videos/embed/'+id:'';
+}
+function playVideo(src){
+  const dialog=document.querySelector('#player-dialog');
+  const frame=document.createElement('iframe');
+  frame.src=src;frame.title='Pemutar video';frame.allow='autoplay; fullscreen; picture-in-picture';frame.allowFullscreen=true;
+  frame.referrerPolicy='strict-origin-when-cross-origin';
+  frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');
+  dialog.querySelector('.player-frame').replaceChildren(frame);
+  dialog.showModal();
+}
+
+const feed={topic:'koper',queued:new Map(),seenPages:new Set(),platform:'PeerTube',brand:'',result:null,message:'',pending:false,checked:0,generation:0};
 function resetFeed(){
   Object.assign(feed,{queued:new Map(),seenPages:new Set(),result:null,message:'',pending:false,checked:0,generation:feed.generation+1});
 }
 function feedQuery(){
   const brand=db.competitors.find(b=>b.id===feed.brand);
   const handle=brand?.[feed.platform];
-  const keyword=handle || (brand?brand.name+' koper':'koper');
+  const keyword=handle || (brand?brand.name+' koper':feed.topic);
   return {platform:feed.platform,mode:handle?'account':'keyword',keyword,days:0};
 }
 function sourceLink({platform,mode,keyword}){
   const term=encodeURIComponent(keyword);
+  if(platform==='PeerTube')return 'https://sepiasearch.org/search?search='+term;
+  if(platform==='TikTok via Bluesky')return 'https://bsky.app/search?q='+encodeURIComponent(keyword+' domain:tiktok.com');
   if(platform==='X')return 'https://x.com/search?f=live&q='+term;
   if(platform==='Threads')return 'https://www.threads.com/search?q='+term;
   if(platform==='TikTok')return mode==='account'?'https://www.tiktok.com/@'+term:'https://www.tiktok.com/search?q='+term;
@@ -307,8 +330,10 @@ function sourceLink({platform,mode,keyword}){
 }
 function feedPage(){
   return heading('Pantau percakapan koper','Unggahan publik diperiksa setiap 60 detik selama halaman ini aktif. Pilih platform atau brand untuk mengganti pantauan.')+
-    `<section class="direct-feed"><div class="feed-controls"><div class="feed-platforms" role="group" aria-label="Platform">${['TikTok','Threads','X','Instagram'].map(p=>`<button type="button" data-feed-platform="${p}" aria-pressed="${feed.platform===p}">${p}</button>`).join('')}</div>
+    `<section class="direct-feed"><div class="feed-controls"><div class="feed-platforms" role="group" aria-label="Platform">${['PeerTube','TikTok via Bluesky','TikTok','Threads','X','Instagram'].map(p=>`<button type="button" data-feed-platform="${p}" aria-pressed="${feed.platform===p}">${p}</button>`).join('')}</div>
     <select id="feed-brand" aria-label="Brand kompetitor">${options([['','Topik koper'],...db.competitors.map(b=>[b.id,b.name])],feed.brand)}</select></div>
+    <form class="watch-search" id="feed-keyword"><label>Cari video<input name="keyword" maxlength="80" required value="${esc(feed.topic)}"></label><button class="button primary">Cari</button></form>
+    <details class="paste-video"><summary>Putar tautan video TikTok</summary><form class="watch-search" id="feed-paste"><label>Tautan lengkap TikTok<input type="url" name="url" required placeholder="https://www.tiktok.com/@akun/video/…"></label><button class="button">Putar video</button></form></details>
     <div class="new-posts" id="feed-new"></div><div id="feed-stream">${feedStream()}</div></section>`;
 }
 function tagTrends(rows){
@@ -327,12 +352,13 @@ function feedStream(){
   const note=db.demo?'Buka platform untuk melihat unggahan terbaru dari versi offline.':feed.message;
   const rows=[...(r?.rows||[])].sort((a,b)=>b.date-a.date);
   return `<div class="feed-source"><div><strong>${esc(q.mode==='account'?'@'+q.keyword:q.keyword)}</strong><small>${r?'Diambil '+completedDate(r.fetchedAt):'Sumber · '+q.platform}</small></div>${source}</div>
+  ${q.platform==='PeerTube'?'<p class="social-caption">Video publik dari indeks Sepia Search · tanpa token.</p>':q.platform==='TikTok via Bluesky'?'<p class="social-caption">Tautan video TikTok yang dibagikan di Bluesky · waktu dan penulis mengacu pada postingan Bluesky.</p>':''}
   ${note?`<p role="status" class="feed-notice">${esc(note)}</p>`:''}
   ${r?`<p class="social-caption">${q.platform==='Instagram' && q.mode==='keyword'?'Pilihan unggahan teratas dari hashtag Instagram. ':''}Urutan terbaru dari hasil yang dikembalikan platform.</p>`:''}
   ${r && !rows.length?'<p class="empty">Sumber tidak mengembalikan unggahan untuk topik ini.</p>':''}
   ${tagTrends(rows)}
   ${rows.map(v=>`<article class="stream-post" data-permalink="${esc(v.url)}"><header><strong>${esc(v.author?'@'+v.author:q.platform)}</strong><time datetime="${esc(v.publishedAt)}">${completedDate(v.publishedAt)}</time></header>
-  ${v.image?`<a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka unggahan asli"><img class="stream-photo" src="${esc(v.image)}" alt="" loading="lazy" referrerpolicy="no-referrer"></a>`:''}
+  ${playerUrl(v.url,q.platform)?`<button class="button primary play-inline" data-play-url="${esc(v.url)}" data-player-platform="${esc(q.platform)}">▶ Putar video</button>`:v.image?`<a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka unggahan asli"><img class="stream-photo" src="${esc(v.image)}" alt="" loading="lazy" referrerpolicy="no-referrer"></a>`:''}
   <p>${esc(v.title)}</p><footer><span>${[['tayangan',v.views],['suka',v.likes],['komentar',v.comments]].filter(([,n])=>n!=null).map(([label,n])=>number.format(n)+' '+label).join(' · ')}</span><a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">Lihat unggahan ↗</a></footer></article>`).join('')}
   ${r?.nextCursor?`<button type="button" class="button" data-feed-more ${feed.pending?'disabled':''}>Muat unggahan berikutnya</button>`:''}
   ${db.demo?'':`<button class="button" data-feed-refresh ${feed.pending?'disabled':''}>${feed.pending?'Memuat unggahan…':'Perbarui feed'}</button>`}`;
@@ -388,7 +414,7 @@ window.addEventListener('scroll',()=>{
 setInterval(()=>startFeed(true),60000);
 document.addEventListener('visibilitychange',()=>startFeed());
 
-const socialView = {pageTrail:[],brand:'roaming',platform:'TikTok',days:0,keyword:'',sort:'average',auto:true,pending:false,request:null,data:null,error:'',generation:0};
+const socialView = {pageTrail:[],brand:'roaming',platform:'PeerTube',days:0,keyword:'',sort:'average',auto:true,pending:false,request:null,data:null,error:'',generation:0};
 const metricText = n => n==null?'—':number.format(n);
 const compactMetrics = new Intl.NumberFormat('id-ID',{notation:'compact',maximumFractionDigits:1});
 const socialPage = () => db && page()==='riset' && ['social','competitor'].includes(researchTab);
@@ -425,7 +451,7 @@ function nativeSearch() {
   const handle=comp && brand?.[s.platform];
   const keyword=comp?(brand?.name||'')+' koper':s.keyword.trim();
   if(!keyword.trim() && !handle)return '';
-  const url=s.platform==='TikTok'?(handle?'https://www.tiktok.com/@'+encodeURIComponent(handle):'https://www.tiktok.com/search?q='+encodeURIComponent(keyword)):
+  const url=['PeerTube','TikTok via Bluesky'].includes(s.platform)?sourceLink({platform:s.platform,keyword,mode:'keyword'}):s.platform==='TikTok'?(handle?'https://www.tiktok.com/@'+encodeURIComponent(handle):'https://www.tiktok.com/search?q='+encodeURIComponent(keyword)):
     (handle?'https://www.instagram.com/'+encodeURIComponent(handle)+'/':'https://www.instagram.com/explore/tags/'+encodeURIComponent(keyword.replace(/[#\s]+/g,''))+'/');
   return `<a class="text-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Buka ${handle?'profil':'pencarian'} di ${s.platform} ${icon('right')}</a>`;
 }
@@ -445,7 +471,7 @@ function socialResults() {
     return `<div class="discovery-empty"><div class="discovery-icon">${icon(isBrand?'dashboard':'search')}</div><strong>${esc(title)}</strong><p role="status">${esc(details)}</p>${presets}${nativeSearch()}</div>`;
   }
   const result=s.data;
-  const basis=result.platform==='TikTok'?'tayangan':'komentar';
+  const basis=['TikTok','PeerTube'].includes(result.platform)?'tayangan':'komentar';
   const movement=result.rows.some(v=>v.gain!=null);
   const display=result.rows.map((v,index)=>({v,index}));
   if(s.sort==='recent' && movement)display.sort((a,b)=>(b.v.gain??-Infinity)-(a.v.gain??-Infinity));
@@ -462,6 +488,7 @@ function socialResults() {
         <span class="post-source">${esc(result.platform)}</span></a><div class="post-body"><strong>${esc(author)}</strong><small>${completedDate(v.publishedAt)}</small>
         ${v.image?`<p>${esc(v.title)}</p>`: ''}<div class="post-stats">${details.map(([label,n])=>`<span title="${esc(label)}"><b>${compactMetrics.format(n)}</b> ${label}</span>`).join('')}</div>
         <div class="post-rate">${v.rate==null?'Laju belum tersedia':number.format(Math.round(v.rate*10)/10)+' '+basis+'/jam'}${v.gain==null?'':`<small>${v.gain>0?'+':''}${number.format(v.gain)} ${basis} dalam ${v.minutes} menit</small>`}</div>
+        ${playerUrl(v.url,result.platform)?`<button type="button" class="button" data-play-url="${esc(v.url)}" data-player-platform="${esc(result.platform)}">Putar video</button>`:''}
         ${brief?action('research',brief.id,'Lihat catatan'):editable()?`<button class="button" data-save-post="${index}">Simpan ke riset</button>`:''}</div></article>`;
     }).join('')}</div>${s.pageTrail.length?'<button class="button" data-prev-page>Halaman sebelumnya</button>':''}${result.nextCursor?'<button class="button" data-next-page>Halaman berikutnya</button>':''}${result.rows.length?'':`<div class="empty"><p>${result.sourceCount===0?'Platform mengembalikan daftar kosong untuk pencarian ini.':result.usableCount===0?'Platform mengirim hasil, tetapi tautan atau waktu terbitnya belum dapat divalidasi.':number.format(result.usableCount)+' hasil dengan tanggal terbit yang valid berada di luar periode pilihan.'}</p>${result.days && result.usableCount?'<button type="button" class="button" data-all-dates>Lihat hasil semua tanggal</button>':''}</div>`}`;
 }
@@ -472,7 +499,7 @@ function socialDiscovery() {
   const rail=competitor?`<aside class="panel brand-rail"><h2>Daftar brand</h2><div class="brand-strip" role="group" aria-label="Daftar kompetitor">${db.competitors.map(b=>`<button type="button" data-brand="${esc(b.id)}" aria-pressed="${b.id===brand?.id}"><span class="rail-letter" aria-hidden="true">${esc(b.name.slice(0,1))}</span><span>${esc(b.name)}</span></button>`).join('')}</div>${assignable()?'<button type="button" class="button manage-brands" data-brand-manage>Kelola brand</button>':''}</aside>`:'';
   return `<div class="${competitor?'competitor-layout':'discovery-layout'}">${rail}<section class="panel social-panel">${competitor?`<div class="brand-profile"><div class="brand-initial">${esc(brand?.name.slice(0,1))}</div><div><h2>${esc(brand?.name)}</h2><p>${handle?'@'+esc(handle)+' · Feed akun publik':'Penyebutan brand · Handle '+esc(socialView.platform)+' belum diisi'}</p></div></div>`:
       '<div class="panel-head"><div><h2>Cari tren sosial</h2><p>Bandingkan unggahan berdasarkan waktu terbit dan interaksi publik.</p></div></div>'}
-      <form id="social-search" class="social-controls"><label class="form-field"><span>Platform</span><select id="social-platform" aria-label="Platform pencarian">${options(['TikTok','Instagram'],socialView.platform)}</select></label>
+      <form id="social-search" class="social-controls"><label class="form-field"><span>Platform</span><select id="social-platform" aria-label="Platform pencarian">${options(['PeerTube','TikTok via Bluesky','TikTok','Instagram'],socialView.platform)}</select></label>
       ${competitor?'':`<label class="form-field social-query"><span>${socialView.platform==='Instagram'?'Hashtag':'Kata kunci'}</span><input name="keyword" required maxlength="80" placeholder="${socialView.platform==='Instagram'?'Mis. tipskoper':'Mis. packing koper kabin'}" value="${esc(socialView.keyword)}"></label>`}
       <label class="form-field"><span>Periode unggahan</span><select id="social-days" aria-label="Periode unggahan">${options([[1,'24 jam'],[7,'7 hari'],[30,'30 hari'],[0,'Semua tanggal']].map(([n,l])=>[String(n),l]),String(socialView.days))}</select></label>
       <button class="button primary">${competitor?'Tampilkan feed':'Cari unggahan'}</button></form>
@@ -493,7 +520,7 @@ async function runSocial(input) {
       if(old && old.fetchedAt===result.fetchedAt)return;
       if(old){
         const minutes=(Date.parse(result.fetchedAt)-Date.parse(old.fetchedAt))/60000;
-        const metric=result.platform==='TikTok'?'views':'comments';
+        const metric=['TikTok','PeerTube'].includes(result.platform)?'views':'comments';
         const previous=new Map(old.rows.map(row=>[row.url,row]));
         for(const row of result.rows){
           const before=previous.get(row.url);
@@ -906,6 +933,7 @@ app.addEventListener('click',e=>{
     feed.result.rows.push(...feed.queued.values());feed.queued.clear();drawFeed();document.querySelector('.direct-feed').scrollIntoView();return;
   }
   if(target.dataset.watch){feed.platform=target.dataset.watch;resetFeed();location.hash='feed';return;}
+  if(target.dataset.playUrl){const src=playerUrl(target.dataset.playUrl,target.dataset.playerPlatform);if(src)playVideo(src);return;}
   if(target.hasAttribute('data-feed-refresh')){startFeed(true);return;}
   if(target.dataset.researchTab) {resetSocial();researchTab=target.dataset.researchTab;render();return;}
   if(target.dataset.decision){saveProfile({action:target.dataset.decision,user:target.dataset.user,requestId:target.dataset.request});return;}
@@ -997,6 +1025,8 @@ app.addEventListener('input',e=>{
   if(name){filter[name]=e.target.value;document.querySelector('#calendar-results').innerHTML=calendarView(calendarItems());}
 });
 app.addEventListener('submit',async event=>{
+  if(event.target.id==='feed-keyword'){event.preventDefault();const keyword=new FormData(event.target).get('keyword').trim();if(!keyword)return;feed.topic=keyword;feed.brand='';resetFeed();render();return;}
+  if(event.target.id==='feed-paste'){event.preventDefault();const src=playerUrl(new FormData(event.target).get('url'),'TikTok');if(src)playVideo(src);else notify('Gunakan tautan lengkap TikTok dengan /@akun/video/ID.');return;}
   if(event.target.id==='profile-name'){event.preventDefault();await saveProfile({action:'request',displayName:new FormData(event.target).get('displayName')});return;}
   if(event.target.id==='utm-form'){
     event.preventDefault();
@@ -1037,4 +1067,5 @@ const exportButton=document.querySelector('#export');
 exportButton.innerHTML=icon('download')+' Ekspor CSV';
 exportButton.addEventListener('click',exportCsv);
 window.addEventListener('hashchange',()=>{resetFeed();render();reloadTracker();window.scrollTo(0,0);});
+document.querySelector('#player-dialog').addEventListener('close',event=>event.target.querySelector('.player-frame').replaceChildren());
 refresh().catch(render);

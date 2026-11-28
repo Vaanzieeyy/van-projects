@@ -1,7 +1,7 @@
 const hour = 3_600_000;
 const fail = (message,status=400) => Object.assign(new Error(message),{status});
 const count = value => (typeof value==='number' || (typeof value==='string' && /^\d+$/.test(value))) && Number.isSafeInteger(Number(value)) && Number(value)>=0 ? Number(value) : null;
-const platforms = ['TikTok','Instagram','Threads','X'];
+const platforms = ['PeerTube','TikTok via Bluesky','TikTok','Instagram','Threads','X'];
 const text = s => String(s??'').slice(0,500);
 const validId = id => typeof id==='string' && /^\d{5,24}$/.test(id);
 function link(raw, hosts) {
@@ -29,6 +29,7 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
     const data=await res.json().catch(()=>null);
     if (res.status===429 || [4,17,32,613].includes(data?.error?.code)) throw fail('Kuota platform sedang dibatasi. Jeda pembaruan dan coba lagi nanti.',429);
     if (!res.ok || !data || data.error && data.error.code!=='ok') {
+      if([401,403].includes(res.status) && ['sepiasearch.org','public.api.bsky.app'].includes(new URL(url).hostname))throw fail('Indeks publik menolak permintaan ini. Coba lagi nanti atau pilih sumber publik lain.',502);
       if ([401,403].includes(res.status) || [10,190,200].includes(data?.error?.code)) throw fail('Akses platform ditolak. Admin perlu memeriksa token dan izin aplikasi.',502);
       throw fail('Platform tidak dapat menyediakan data untuk permintaan ini.',502);
     }
@@ -57,12 +58,44 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
     const tag=keyword.replace(/\s+/gu,'');
     if (platform==='Instagram' && mode==='keyword' && !/^[\p{L}\p{N}_]+$/u.test(tag)) throw fail('Hashtag Instagram hanya dapat menggunakan huruf, angka, dan garis bawah.');
     const cursor=input.cursor??'';
-    if(typeof cursor!=='string' || !/^[a-zA-Z0-9_=+/-]{0,512}$/.test(cursor))throw fail('Halaman hasil tidak valid.');
+    if(typeof cursor!=='string' || !/^[a-zA-Z0-9_.:=+/-]{0,512}$/.test(cursor))throw fail('Halaman hasil tidak valid.');
     const key=JSON.stringify([cursor,platform,mode,(platform==='Instagram'?tag:keyword).toLowerCase()]);
     const start=now();
     let entry=memo.get(key);
     if (!entry || start-entry.time>=60000) {
       const getItems=async()=>{
+        if(platform==='PeerTube'){
+          if(cursor && !/^\d{1,8}$/.test(cursor))throw fail('Halaman video tidak valid.');
+          const url=new URL('https://sepiasearch.org/api/v1/search/videos');
+          const start=Number(cursor||0);
+          url.search=new URLSearchParams({search:keyword,sort:'-publishedAt',start:String(start),count:'25',nsfw:'false'});
+          const data=await remote(url);
+          if(!Array.isArray(data.data))throw fail('Indeks PeerTube belum memberikan daftar video.',502);
+          const items=data.data.map(video=>{
+            const web=URL.parse(video.url);
+            if(!web || web.protocol!=='https:' || web.port || !/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(web.hostname) || !/^[a-f0-9-]{36}$/i.test(video.uuid))return null;
+            return {url:web.origin+'/videos/watch/'+video.uuid,title:text(video.name),author:text(video.channel?.displayName),date:Date.parse(video.publishedAt),image:'',views:count(video.views),likes:count(video.likes),comments:null};
+          }).filter(Boolean);
+          return {next:data.data.length && start+data.data.length<data.total?String(start+data.data.length):null,items};
+        }
+        if(platform==='TikTok via Bluesky'){
+          const url=new URL('https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts');
+          url.search=new URLSearchParams({q:keyword,domain:'tiktok.com',sort:'latest',limit:'50',...(cursor?{cursor}:{})});
+          const data=await remote(url);
+          if(!Array.isArray(data.posts))throw fail('Indeks Bluesky belum memberikan hasil.',502);
+          const items=[];
+          for(const post of data.posts){
+            const links=[post.embed?.external?.uri,...(post.record?.facets??[]).flatMap(f=>(f.features??[]).map(v=>v.uri)),...(post.record?.text?.match(/https?:\/\/[^\s]+/g)??[])];
+            for(const raw of links){
+              if(typeof raw!=='string')continue;
+              const parsed=URL.parse(raw);
+              if(!parsed || !['www.tiktok.com','tiktok.com'].includes(parsed.hostname) || !/^\/@[\w.-]+\/video\/\d{5,24}\/?$/.test(parsed.pathname))continue;
+              items.push({url:'https://www.tiktok.com'+parsed.pathname,title:text(post.record.text),author:text(post.author?.handle),date:Date.parse(post.record.createdAt),image:'',views:null,likes:null,comments:null});
+            }
+          }
+          return {next:data.cursor,items};
+        }
+
         if(platform==='X'){
           if(!env.X_BEARER_TOKEN)throw fail('Hubungkan X_BEARER_TOKEN dengan akses recent search di X.',503);
           const url=new URL('https://api.x.com/2/tweets/search/recent');
@@ -138,7 +171,7 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
     const usable=raw.items.filter(v=>v.url && Number.isFinite(v.date) && v.date>0 && v.date<=entry.time);
     const list=days===0?usable:usable.filter(v=>v.date>=entry.time-days*24*hour);
     const rows=[...new Map(list.map(v=>[v.url,v])).values()].map(v=>{
-      const n=platform==='TikTok'?v.views:v.comments;
+      const n=['TikTok','PeerTube'].includes(platform)?v.views:v.comments;
       return {...v,publishedAt:new Date(v.date).toISOString(),rate:n===null?null:n/Math.max(1,(entry.time-v.date)/hour)};
     }).sort((a,b)=>(b.rate??-1)-(a.rate??-1) || b.date-a.date);
     return {platform,mode,keyword:mode==='account'?'@'+keyword:platform==='Instagram'?'#'+tag:keyword,days,rows,nextCursor:raw.next && raw.next!==cursor?raw.next:null,sourceCount:raw.items.length,usableCount:usable.length,fetchedAt:new Date(entry.time).toISOString()};

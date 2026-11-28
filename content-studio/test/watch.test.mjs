@@ -17,3 +17,18 @@ test('recent search X and Threads use source timestamps, permalinks and cursors'
     await assert.rejects(socialService({env:{}}).search(input),{status:503});
   }
 });
+
+test('pencarian publik tanpa kredensial memakai sumber dan waktu postingan asli',async()=>{
+  const calls=[];
+  const api=socialService({env:{},request:async(url,options)=>{
+    calls.push(url.hostname);assert.equal(options.headers?.Authorization,undefined);
+    if(url.hostname==='sepiasearch.org')return Response.json({total:1,data:[{name:'Video koper',uuid:'03bbd13b-b524-40a6-b567-5885033ab113',url:'https://videos.example.org/w/abc',publishedAt:'2026-01-01'}]});
+    return Response.json({posts:[{author:{handle:'tester'},record:{createdAt:'2026-01-01',text:'koper',facets:[{features:[{uri:'https://www.tiktok.com/@tester/video/1234567890123'}]}]}}]});
+  }});
+  for(const platform of ['PeerTube','TikTok via Bluesky']){
+    const res=await api.search({platform,keyword:'koper'});
+    assert.equal(res.rows.length,1);assert.equal(res.rows[0].likes,null);
+    assert.equal(res.rows[0].publishedAt,'2026-01-01T00:00:00.000Z');
+  }
+  assert.deepEqual(calls,['sepiasearch.org','public.api.bsky.app']);
+});
