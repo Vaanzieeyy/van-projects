@@ -18,6 +18,7 @@ const pages = {
   strategi:{title:'Strategi Marketing',icon:'calendar',description:'Petakan momentum, target, channel, KPI, dan tugas Reva.'},
   vip:{title:'Laporan VIP',icon:'spark',description:'Tinjau tugas selesai dan laporan performa yang dikirim oleh Reva.'},
   profil:{title:'Profil saya',icon:'dashboard'},
+  shayla:{title:'Shayla',icon:'spark'},
   tools:{title:'Tools marketing',icon:'spark'},
   pengingat:{title:'Pengingat',icon:'calendar'},
   tracker:{title:'Tracker konten',icon:'tasks'},
@@ -246,13 +247,42 @@ function clearVideoTool(){
   videoJob?.abort();if(downloadUrl){URL.revokeObjectURL(downloadUrl);downloadUrl=null;}
 }
 
+let shaylaTurns=[],shaylaBusy=false,shaylaEpoch=0;
+function chatMessages(){
+  return shaylaTurns.map(t=>`<article class="chat-turn ${t.role}"><strong>${t.role==='user'?'Anda':'Shayla · '+esc(t.source)}</strong><p>${esc(t.content)}</p></article>`).join('')+(shaylaBusy?'<p role="status">Shayla sedang menjawab…</p>':'');
+}
+function shaylaPage(){
+  return heading('Shayla','Cek apa yang harus dikerjakan hari ini atau tanyakan cara memakai tools marketing.')+`<section class="panel shayla-chat"><div class="chat-actions">${['Jadwal hari ini','Tugas aktif','Tools marketing'].map(q=>`<button class="button" data-ask-shayla="${q}">${q}</button>`).join('')}<button class="button" data-clear-shayla>Percakapan baru</button></div><div id="chat-log" role="log" aria-live="polite">${chatMessages()}</div>
+  <form id="shayla-form"><label class="form-field">Pesan untuk Shayla<input name="prompt" maxlength="2400" required autocomplete="off" placeholder="Tanya Shayla…"></label><button class="button primary" ${shaylaBusy?'disabled':''}>Kirim</button></form></section>`;
+}
+function updateChat(){
+  const log=document.querySelector('#chat-log');if(!log)return;
+  log.innerHTML=chatMessages();log.scrollTop=log.scrollHeight;
+  document.querySelector('#shayla-form button').disabled=shaylaBusy;
+}
+async function askShayla(message){
+  if(!message||shaylaBusy)return;
+  const epoch=shaylaEpoch;
+  shaylaBusy=true;shaylaTurns.push({role:'user',content:message});
+  shaylaTurns=shaylaTurns.slice(-50);updateChat();
+  try{
+    const messages=shaylaTurns.filter(t=>t.role==='user'||t.source==='Model AI').slice(-10).map(({role,content})=>({role,content}));
+    const result=await api('/api/shayla','POST',{messages});
+    if(epoch===shaylaEpoch)shaylaTurns.push({role:'assistant',content:result.text,source:result.source});
+  }catch(error){
+    if(epoch!==shaylaEpoch)return;
+    if(error.status===401)showLogin();else shaylaTurns.push({role:'assistant',content:error.message,source:'Status layanan'});
+  }finally{if(epoch===shaylaEpoch){shaylaBusy=false;updateChat();}}
+}
+function clearChat(){shaylaEpoch++;shaylaBusy=false;shaylaTurns=[];updateChat();}
+
 function dashboard() {
   const upcoming = sorted(db.content,'date').filter(i=>i.status!=='Tayang');
   const deadlines = sorted(db.tasks,'due').filter(i=>i.status!=='Selesai');
   const analytics = projectStats();
   return heading('Dashboard Konten','Ruang kerja tim marketing Metaverse Koper.',editable()?button('Konten baru','content'):`<a class="button primary" href="#vip">${icon('spark')} Laporan VIP</a>`) +
-    `<section class="workspace-banner" aria-labelledby="banner-title"><div class="banner-copy"><small>Metaverse Koper</small><h2 id="banner-title">Ruang kerja marketing</h2><p>Dari ide konten sampai hasil kampanye, semua pekerjaan tim tercatat di sini. Vanza membagi tugas dan meninjau hasilnya. Reva mengatur jadwal tayang, memperbarui progres, dan mencatat performa tiap unggahan.</p><a class="button" href="#tracker">Buka tracker konten ${icon('right')}</a></div><div class="collection-photo" role="img" aria-label="Empat koper Metaverse berwarna navy, hitam, abu-abu, dan merah muda"></div></section>
-     <nav class="workflow-links" aria-label="Alur kerja marketing">${[['feed','Riset kompetitor'],['kalender','Jadwal konten'],['tugas','Penugasan'],['tools','Tools marketing'],['tracker','Progres konten'],['performa','Evaluasi hasil']].map(([route,label])=>`<a href="#${route}">${label} ${icon('right')}</a>`).join('')}</nav>
+    `<section class="workspace-banner" aria-labelledby="banner-title"><div class="banner-copy"><small>Metaverse Koper</small><h2 id="banner-title">Ruang kerja marketing</h2><p>Vanza membagi tugas dan meninjau hasil kampanye. Reva mengatur jadwal tayang dan mencatat hasil tiap unggahan. Buka tracker untuk melihat pekerjaan yang perlu ditindaklanjuti.</p><a class="button" href="#tracker">Buka tracker konten ${icon('right')}</a></div><div class="collection-photo" role="img" aria-label="Empat koper Metaverse berwarna navy, hitam, abu-abu, dan merah muda"></div></section>
+     <nav class="workflow-links" aria-label="Alur kerja marketing">${[['feed','Riset kompetitor'],['kalender','Jadwal konten'],['tugas','Penugasan'],['tools','Tools marketing'],['shayla','Tanya Shayla'],['tracker','Progres konten'],['performa','Evaluasi hasil']].map(([route,label])=>`<a href="#${route}">${label} ${icon('right')}</a>`).join('')}</nav>
      <section class="panel dashboard-tool"><div><h2>Tools marketing</h2><p>Edit highlight video produk, buat tautan UTM, dan hitung ROAS serta biaya per pesanan.</p></div><a class="button" href="#tools">Buka tools</a></section>
      ${recommendationPanel()}<section class="stats" aria-label="Ringkasan">
        ${stat('Rencana konten',number.format(db.content.length),'Seluruh konten terdaftar','calendar')}
@@ -802,6 +832,7 @@ function render() {
   const name=page();
   if(db?.profile) {
     const {profile,demo}=db;
+    if(render.lastUser!==profile.id){clearChat();render.lastUser=profile.id;}
     document.querySelector('#identity-name').textContent=profile.displayName||profile.name;
     document.querySelector('.team-icon').innerHTML=avatar(profile);
     document.querySelector('#identity-title').textContent=profile.title;
@@ -812,12 +843,12 @@ function render() {
     logoutButton.hidden=demo;
   }
   document.querySelector('#crumb').textContent=pages[name].title;
-  const sections=[['Ruang kerja',['dashboard','feed','riset','kalender','tugas','tracker','tools','pengingat']],['Analisis',['performa','strategi','vip']],['Akun',['aktivitas','profil']]];
+  const sections=[['Ruang kerja',['dashboard','feed','riset','kalender','tugas','tracker','tools','shayla','pengingat']],['Analisis',['performa','strategi','vip']],['Akun',['aktivitas','profil']]];
   document.querySelector('#nav').innerHTML=sections.map(([title,keys])=>`<p class="nav-label">${title}</p>`+keys.filter(key=>!privatePage(key)||assignable()).map(key=>{
     const value=pages[key];
     return `<a href="#${key}" class="nav-link" aria-label="${value.title}" title="${value.title}" ${key===name?'aria-current="page"':''}>${icon(value.icon)}<span>${value.title}</span></a>`;
   }).join('')).join('');
-  app.innerHTML=db ? ({dashboard,tools:marketingDesk,pengingat:reminderPage,profil:profilePage,tracker:trackerPage,aktivitas:activityPage,feed:feedPage,riset:research,kalender:calendar,tugas:tasks,performa:performance,vip,strategi:marketing}[name])() : '<p class="empty">Data tidak dapat dimuat. Muat ulang halaman untuk mencoba lagi.</p>';
+  app.innerHTML=db ? ({dashboard,shayla:shaylaPage,tools:marketingDesk,pengingat:reminderPage,profil:profilePage,tracker:trackerPage,aktivitas:activityPage,feed:feedPage,riset:research,kalender:calendar,tugas:tasks,performa:performance,vip,strategi:marketing}[name])() : '<p class="empty">Data tidak dapat dimuat. Muat ulang halaman untuk mencoba lagi.</p>';
   tickClock(true);
   if(db && name==='aktivitas')loadActivity();
   if(db && name==='feed') startFeed();
@@ -929,6 +960,7 @@ async function api(path,method='GET',payload) {
   return result;
 }
 function showLogin() {
+  clearChat();
   clearVideoTool();
   resetFeed();
   resetSocial();
@@ -1001,6 +1033,8 @@ app.addEventListener('click',e=>{
   if(target.hasAttribute('data-tracker-refresh')){reloadTracker();return;}
   if(target.hasAttribute('data-activity-refresh')){loadActivity();return;}
   if(target.dataset.feedPlatform){feed.platform=target.dataset.feedPlatform;resetFeed();render();return;}
+  if(target.dataset.askShayla){askShayla(target.dataset.askShayla);return;}
+  if(target.hasAttribute('data-clear-shayla')){clearChat();return;}
   if(target.hasAttribute('data-cancel-video')){videoJob?.abort();return;}
   if(target.hasAttribute('data-feed-more')){startFeed(true,true);return;}
   if(target.hasAttribute('data-feed-new')){
@@ -1099,6 +1133,7 @@ app.addEventListener('input',e=>{
   if(name){filter[name]=e.target.value;document.querySelector('#calendar-results').innerHTML=calendarView(calendarItems());}
 });
 app.addEventListener('submit',async event=>{
+  if(event.target.id==='shayla-form'){event.preventDefault();const input=event.target.elements.prompt;if(!shaylaBusy && input.value.trim()){const msg=input.value.trim();input.value='';askShayla(msg);}return;}
   if(event.target.id==='highlight-form'){event.preventDefault();await runHighlight(event.target);return;}
   if(event.target.id==='ads-calc'){event.preventDefault();const data=new FormData(event.target),spend=Number(data.get('spend')),orders=Number(data.get('orders'));
     document.querySelector('#ads-result').textContent='ROAS '+number.format(Number((Number(data.get('revenue'))/spend).toFixed(2)))+'× · Biaya per pesanan '+(orders?'Rp'+number.format(Math.round(spend/orders)):'belum tersedia');return;}

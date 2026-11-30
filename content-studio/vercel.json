@@ -103,6 +103,10 @@
     {
       "source": "/api/profile",
       "destination": "/api/studio?studioPath=profile"
+    },
+    {
+      "source": "/api/shayla",
+      "destination": "/api/studio?studioPath=shayla"
     }
   ]
 }

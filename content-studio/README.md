@@ -106,3 +106,9 @@ Setelah ada dua pengambilan berbeda pada pencarian aktif, pilih **Kenaikan sejak
 Di **Feed**, pilih TikTok, Threads, X, atau Instagram. Feed memeriksa hasil pencarian baru setiap 60 detik ketika halaman terbuka dan aktif. Gulir untuk memuat halaman berikutnya jika sumber menyediakan kursor. Waktu munculnya unggahan bergantung pada pengindeksan dan kuota platform. Saat membaca unggahan lama, klik pemberitahuan unggahan baru untuk kembali ke atas.
 
 Untuk Threads, simpan token pengguna dengan izin `threads_keyword_search` sebagai `THREADS_ACCESS_TOKEN`. Untuk X, simpan bearer token dari proyek dengan akses recent search sebagai `X_BEARER_TOKEN`. Untuk TikTok, gunakan `TIKAPI_KEY`. Simpan di environment Production dan redeploy setelah perubahan. Tautan pencarian asli tersedia di setiap platform.
+
+### Shayla
+
+Buka Dashboard → Tanya Shayla. Tugas dan jadwal diambil dari data yang boleh dilihat akun aktif. Pesan chat disimpan dalam memori tab hingga pengguna keluar atau memilih Percakapan baru.
+
+Untuk chat bebas, hubungkan gateway model chat milik tim yang mendukung OpenAI Chat Completions. Pada Vercel Production, isi `SHAYLA_BASE_URL` dengan URL HTTPS gateway termasuk prefix API (misalnya `https://gateway.example.com/v1`), `SHAYLA_MODEL` dengan ID model yang dilayani (default `hermes-agent`), serta `SHAYLA_API_KEY` jika gateway memakai autentikasi. Redeploy setelah mengubah konfigurasi. Gunakan endpoint chat tanpa tool eksekusi untuk Shayla. Mode lokal tersedia tanpa kredensial. Pertanyaan bebas dan konteks percakapan dikirim ke gateway yang dikonfigurasi.

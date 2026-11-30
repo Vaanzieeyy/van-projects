@@ -6,13 +6,16 @@ const [template,css,client,plan,events,marketing,seed,state,hero,logo,collection
   read('./public/studio.js','utf8'),read('./daily-plan.mjs','utf8'),read('./marketing-events.mjs','utf8'),read('./marketing-plan.mjs','utf8'),read('./seed.mjs','utf8'),read('./state.mjs','utf8'),
   read('./public/hero.webp'),read('./public/logo.png'),read('./public/koleksi-koper.webp')
 ]);
+const assistantLocal=(await read('./shayla.mjs','utf8')).split('export function answerWorkspace')[1];
 const store = `
+function answerWorkspace${assistantLocal}
 const storageKey = 'metaverse-content-studio-v1';
 globalThis.contentStudioLocal = async (path, method, payload, role) => {
   const saved = localStorage.getItem(storageKey);
   const db = saved === null ? structuredClone(seed) : upgradeState(JSON.parse(saved),seed);
   const profile = role === 'reva' ? profiles.reva : profiles.vanza;
   if (path === '/api/state' && method === 'GET') return workspaceState(db,profile,true);
+  if(path==='/api/shayla' && method==='POST')return {source:'Bantuan lokal',text:answerWorkspace(payload.messages.at(-1).content,workspaceState(db,profile,true),new Date())||'Dalam versi offline, saya bisa membantu dengan tugas, jadwal konten, dan tools marketing.'};
   const item = applyChange(db, path, method, payload, () =>
     globalThis.crypto.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now(),profile);
   localStorage.setItem(storageKey, JSON.stringify(db));

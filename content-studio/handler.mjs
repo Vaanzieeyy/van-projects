@@ -1,3 +1,4 @@
+import {answerShayla} from './shayla.mjs';
 import { logEvent, recentEvents } from './audit.mjs';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -56,6 +57,12 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
         if (path==='/api/logout' && req.method==='POST') return send(200,{ok:true},{'Set-Cookie':await auth.logout(req)});
         const viewer=await auth.profile(req);
         if (!viewer) throw fail('Silakan masuk terlebih dahulu.',401);
+        if(path==='/api/shayla' && req.method==='POST'){
+          const input=await body(req);
+          const db=await store().get(), role=auth.profileIn(req,db);
+          if(!role)throw fail('Sesi berakhir. Silakan masuk lagi.',401);
+          return send(200,await answerShayla(input,workspaceState(db,role,false)));
+        }
         if (path==='/api/social/status' && req.method==='GET') return send(200,social.dashboard());
         if (path==='/api/social/search' && req.method==='POST') return send(200,await social.search(await body(req)));
         if (path==='/api/social/uploads' && req.method==='POST' && viewer.canEdit) return send(200,await social.uploads((await body(req))?.platform));
