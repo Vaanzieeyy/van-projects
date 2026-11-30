@@ -6,9 +6,9 @@ const [template,css,client,plan,events,marketing,seed,state,hero,logo,collection
   read('./public/studio.js','utf8'),read('./daily-plan.mjs','utf8'),read('./marketing-events.mjs','utf8'),read('./marketing-plan.mjs','utf8'),read('./seed.mjs','utf8'),read('./state.mjs','utf8'),
   read('./public/hero.webp'),read('./public/logo.png'),read('./public/koleksi-koper.webp')
 ]);
-const assistantLocal=(await read('./shayla.mjs','utf8')).split('export function answerWorkspace')[1];
+const assistantLocal=(await read('./shayla-local.mjs','utf8')).replace('export function','function');
 const store = `
-function answerWorkspace${assistantLocal}
+${assistantLocal}
 const storageKey = 'metaverse-content-studio-v1';
 globalThis.contentStudioLocal = async (path, method, payload, role) => {
   const saved = localStorage.getItem(storageKey);
@@ -36,4 +36,5 @@ const html = template
   .replace('</body>',()=>'<script>(()=>{'+plan.replace('export const dailyPlan','const dailyPlan')+events.replace('export const importedEvents','const importedEvents')+
     marketing.replace(/^import[^\n]+\n/gm,'').replace('export const marketingPlan','const marketingPlan')+seed.replace(/^import[^\n]+\n/gm,'').replace('export const seed','const seed')+
     state.replaceAll('export function ','function ').replace('export const profiles','const profiles')+store+'})();</script><script>'+client+'</script></body>');
-await writeFile(process.argv[2] || 'Metaverse-Koper-Content-Studio.html',html);
+const avatar=(await read('./public/shayla.webp')).toString('base64');
+await writeFile(process.argv[2] || 'Metaverse-Koper-Content-Studio.html',html.replaceAll('/shayla.webp','data:image/webp;base64,'+avatar));

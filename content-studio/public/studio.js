@@ -1,4 +1,10 @@
 const paths = {
+  chat:'<path d="M21 12a8 8 0 0 1-8 8H5l-3 2 1-6a8 8 0 1 1 18-4Z"/>',
+  tools:'<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 7V4h8v3M2 12h20m-10 0v3"/>',
+  video:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18m-12-5-3 5m10-5-3 5"/>',
+  link:'<path d="m10 14 4-4m-5 5-2 2a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2 1 2-2a3.5 3.5 0 0 1 5 5l-4 4a3.5 3.5 0 0 1-5 0"/>',
+  box:'<path d="m12 2 9 5v10l-9 5-9-5V7Zm-9 5 9 5 9-5m-9 5v10"/>',
+
   dashboard:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   search:'<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',
   calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',
@@ -18,8 +24,8 @@ const pages = {
   strategi:{title:'Strategi Marketing',icon:'calendar',description:'Petakan momentum, target, channel, KPI, dan tugas Reva.'},
   vip:{title:'Laporan VIP',icon:'spark',description:'Tinjau tugas selesai dan laporan performa yang dikirim oleh Reva.'},
   profil:{title:'Profil saya',icon:'dashboard'},
-  shayla:{title:'Shayla',icon:'spark'},
-  tools:{title:'Tools marketing',icon:'spark'},
+  shayla:{title:'Shayla',icon:'chat'},
+  tools:{title:'Tools marketing',icon:'tools'},
   pengingat:{title:'Pengingat',icon:'calendar'},
   tracker:{title:'Tracker konten',icon:'tasks'},
   aktivitas:{title:'Log aktivitas',icon:'bars'},
@@ -60,7 +66,7 @@ let month = '2026-12';
 let tableMode = false;
 let filter = {channel:'',status:'',pillar:'',query:''};
 
-function page() { const value = location.hash.slice(1); return Object.hasOwn(pages,value) && (!privatePage(value) || assignable()) ? value : 'dashboard'; }
+function page() { const value = location.hash.startsWith("#tools/") ? "tools" : location.hash.slice(1); return Object.hasOwn(pages,value) && (!privatePage(value) || assignable()) ? value : 'dashboard'; }
 function button(label,kind) { return (kind==='tasks'?assignable():editable()) ? `<button type="button" class="button primary" data-edit="${kind}">${icon('plus')} ${label}</button>` : ''; }
 function heading(title,description,cta='') { return `<div class="page-head"><div><h1>${title}</h1><p>${description}</p></div>${cta}</div>`; }
 function stat(label,value,note,symbol,tone='') { return `<article class="stat"><div class="stat-top"><span>${label}</span><span class="stat-icon ${tone}">${icon(symbol)}</span></div><strong class="stat-value">${value}</strong><span class="stat-note">${note}</span></article>`; }
@@ -218,13 +224,23 @@ function tickClock(force=false){
 setInterval(tickClock,1000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tickClock(true);});
 function marketingDesk(){
-  return heading('Tools marketing','Siapkan materi kampanye, beri penanda pada tautan, dan hitung hasil iklan.')+
-  `<section class="panel desk-tool"><h2>Studio video</h2><p>Susun highlight dari video mentah. Tambahkan referensi untuk mengikuti ritme potongan dan rasio layarnya. Gambar dipotong dari tengah dan audio berasal dari video mentah.</p>
+  const tools=[
+    ['video','Studio video','Potong video produk mengikuti ritme referensi.','video'],
+    ['utm','Tautan kampanye','Tandai sumber kunjungan dengan parameter UTM.','link'],
+    ['iklan','Kalkulator hasil iklan','Hitung ROAS dan biaya per pesanan.','bars']
+  ];
+  const selected=tools.find(([slug])=>'#tools/'+slug===location.hash);
+  if(!selected)return heading('Tools marketing','Pilih alat untuk pekerjaan Anda.')+
+    `<nav class="panel tool-list" aria-label="Daftar alat">${tools.map(([slug,title,description,glyph])=>
+      `<a href="#tools/${slug}">${icon(glyph)}<span><strong>${title}</strong><small>${description}</small></span>${icon('right')}</a>`).join('')}</nav>`;
+  const header=`<a class="tool-back" href="#tools">${icon('left')} Semua alat</a>`+heading(selected[1],selected[2]);
+  if(selected[0]==='utm')return header+utmBuilder(true);
+  if(selected[0]==='video')return header+`<section class="panel desk-tool"><p>Susun highlight dari video mentah. Tambahkan referensi untuk mengikuti ritme potongan dan rasio layarnya. Gambar dipotong dari tengah dan audio berasal dari video mentah.</p>
   <form id="highlight-form"><label class="form-field">Video mentah<input name="clip" type="file" accept="video/*" required></label><label class="form-field">Referensi (opsional)<input name="reference" type="file" accept="video/*"></label><label class="form-field">Durasi maksimal<select name="duration"><option value="15">15 detik</option><option value="30">30 detik</option></select></label>
   <button class="button primary">Buat highlight</button><button type="button" class="button" data-cancel-video hidden>Batalkan</button></form>
   <p id="video-progress" role="status"></p><div id="video-output"></div></section>
-  ${utmBuilder()}
-  <section class="panel desk-tool"><h2>Kalkulator hasil iklan</h2><p>Gunakan angka dari periode dan kampanye yang sama.</p><form id="ads-calc">
+  `;
+  return header+`<section class="panel desk-tool"><p>Gunakan angka dari periode dan kampanye yang sama.</p><form id="ads-calc">
   ${[['spend','Biaya iklan (Rp)'],['revenue','Omzet dari iklan (Rp)'],['orders','Pesanan dari iklan']].map(([k,l])=>`<label class="form-field">${l}<input type="number" min="${k==='spend'?1:0}" step="1" required name="${k}"></label>`).join('')}
   <button class="button">Hitung</button></form><output id="ads-result" aria-live="polite"></output></section>`;
 }
@@ -248,8 +264,9 @@ function clearVideoTool(){
 }
 
 let shaylaTurns=[],shaylaBusy=false,shaylaEpoch=0;
+const chatTime=new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta'});
 function chatMessages(){
-  return shaylaTurns.map(t=>`<article class="chat-turn ${t.role}"><strong>${t.role==='user'?'Anda':'Shayla · '+esc(t.source)}</strong><p>${esc(t.content)}</p></article>`).join('')+(shaylaBusy?'<p role="status">Shayla sedang menjawab…</p>':'');
+  return shaylaTurns.map(t=>`<article class="chat-turn ${t.role}"><strong>${t.role==='user'?'Anda':'Shayla · '+esc(t.source)}</strong><p>${esc(t.content)}</p><time datetime="${t.at}">${chatTime.format(new Date(t.at))} WIB</time></article>`).join('')+(shaylaBusy?'<p role="status">Shayla sedang menjawab…</p>':'');
 }
 let hermesEngine,hermesLoading=false,hermesMessage='',hermesSession=0;
 async function enableHermes(){
@@ -280,7 +297,7 @@ function chatPanel(){
 }
 
 function shaylaPage(){
-  return heading('Shayla','Cek agenda tim atau diskusikan ide konten koper.')+chatPanel();
+  return `<header class="assistant-profile"><img src="/shayla.webp" alt="" width="64" height="64"><div><h1>Shayla</h1><p>Asisten marketing Metaverse Koper</p></div></header>`+chatPanel();
 }
 function updateChat(){
   for(const panel of document.querySelectorAll('.shayla-chat')){
@@ -294,14 +311,14 @@ function updateChat(){
 async function askShayla(message){
   if(!message||shaylaBusy)return;
   const epoch=shaylaEpoch;
-  shaylaBusy=true;shaylaTurns.push({role:'user',content:message});
+  shaylaBusy=true;shaylaTurns.push({at:new Date().toISOString(),role:'user',content:message});
   shaylaTurns=shaylaTurns.slice(-50);updateChat();
   try{
     const messages=[];
-    const source=hermesEngine?'Hermes 3':'Model AI';
+    const sources=hermesEngine?['Hermes 3']:['OpenAI','Gateway tim'];
     for(let i=1;i<shaylaTurns.length-1;i++){
       const response=shaylaTurns[i],question=shaylaTurns[i-1];
-      if(response.source===source && question.role==='user')messages.push({role:'user',content:question.content},{role:'assistant',content:response.content});
+      if(sources.includes(response.source) && question.role==='user')messages.push({role:'user',content:question.content},{role:'assistant',content:response.content});
     }
     messages.splice(0,Math.max(0,messages.length-8));messages.push({role:'user',content:message});
     let result=await api('/api/shayla','POST',{messages:hermesEngine?messages.slice(-1):messages,localOnly:!!hermesEngine});
@@ -310,10 +327,10 @@ async function askShayla(message){
       const reply=await hermesEngine.chat.completions.create({messages:[{role:'system',content:'Kamu Shayla. Jawab singkat dalam bahasa Indonesia. Kamu membantu tim pemasaran koper. Jangan mengarang data atau mengaku menjalankan tindakan.'},...messages.slice(-3).map(t=>({...t,content:t.content.slice(-700)}))],max_tokens:220});
       result={source:'Hermes 3',text:reply.choices[0].message.content};
     }
-    if(epoch===shaylaEpoch)shaylaTurns.push({role:'assistant',content:result.text,source:result.source});
+    if(epoch===shaylaEpoch)shaylaTurns.push({at:new Date().toISOString(),role:'assistant',content:result.text,source:result.source});
   }catch(error){
     if(epoch!==shaylaEpoch)return;
-    if(error.status===401)showLogin();else shaylaTurns.push({role:'assistant',content:error.message,source:'Status layanan'});
+    if(error.status===401)showLogin();else shaylaTurns.push({at:new Date().toISOString(),role:'assistant',content:error.message,source:'Status layanan'});
   }finally{if(epoch===shaylaEpoch){shaylaBusy=false;updateChat();}}
 }
 function clearChat(){hermesEngine?.interruptGenerate();shaylaEpoch++;shaylaBusy=false;shaylaTurns=[];updateChat();}
@@ -324,13 +341,12 @@ function dashboard() {
   const analytics = projectStats();
   return heading('Dashboard Konten','Ruang kerja tim marketing Metaverse Koper.',editable()?button('Konten baru','content'):`<a class="button primary" href="#vip">${icon('spark')} Laporan VIP</a>`) +
     `<section class="workspace-banner" aria-labelledby="banner-title"><div class="banner-copy"><small>Metaverse Koper</small><h2 id="banner-title">Ruang kerja marketing</h2><p>Vanza membagi tugas dan meninjau hasil kampanye. Reva mengatur jadwal tayang dan mencatat hasil tiap unggahan. Buka tracker untuk melihat pekerjaan yang perlu ditindaklanjuti.</p><a class="button" href="#tracker">Buka tracker konten ${icon('right')}</a></div><div class="collection-photo" role="img" aria-label="Empat koper Metaverse berwarna navy, hitam, abu-abu, dan merah muda"></div></section>
-     <nav class="workflow-links" aria-label="Alur kerja marketing">${[['feed','Riset kompetitor'],['kalender','Jadwal konten'],['tugas','Penugasan'],['tools','Tools marketing'],['shayla','Tanya Shayla'],['tracker','Progres konten'],['performa','Evaluasi hasil']].map(([route,label])=>`<a href="#${route}">${label} ${icon('right')}</a>`).join('')}</nav>
-     <section class="panel dashboard-tool"><div><h2>Tools marketing</h2><p>Edit highlight video produk, buat tautan UTM, dan hitung ROAS serta biaya per pesanan.</p></div><a class="button" href="#tools">Buka tools</a></section>
+     <nav class="workflow-links" aria-label="Alur kerja marketing">${[['feed','Riset kompetitor'],['kalender','Jadwal konten'],['tugas','Penugasan'],['tools','Tools marketing'],['shayla','Tanya Shayla'],['tracker','Progres konten'],['performa','Evaluasi hasil'],['pengingat','Pengingat']].map(([route,label])=>`<a href="#${route}">${icon(pages[route].icon)}<span>${label}</span></a>`).join('')}</nav>
      ${recommendationPanel()}<section class="stats" aria-label="Ringkasan">
        ${stat('Rencana konten',number.format(db.content.length),'Seluruh konten terdaftar','calendar')}
-       ${stat('Dalam produksi',number.format(db.content.filter(i=>['Produksi','Review'].includes(i.status)).length),'Produksi dan review','spark','violet')}
+       ${stat('Dalam produksi',number.format(db.content.filter(i=>['Produksi','Review'].includes(i.status)).length),'Produksi dan review','video','violet')}
        ${stat('Tugas aktif',number.format(deadlines.length),'Menunggu atau dikerjakan','tasks','amber')}
-       ${stat('Pesanan tercatat',analytics.orders==null?'—':number.format(analytics.orders),analytics.count ? `${analytics.count} konten dengan laporan` : 'Belum ada laporan aktual','bars','teal')}
+       ${stat('Pesanan tercatat',analytics.orders==null?'—':number.format(analytics.orders),analytics.count ? `${analytics.count} konten dengan laporan` : 'Belum ada laporan aktual','box','teal')}
      </section>
      <div class="grid"><section class="panel">${panelHead('Agenda konten','Jadwal tayang terdekat','kalender','Kalender')}
        ${table(['Konten','Platform','Tanggal','Status'],contentRows(upcoming.slice(0,5),true),'Belum ada konten yang menunggu tayang.')}
@@ -597,8 +613,8 @@ function nativeSearch() {
     (handle?'https://www.instagram.com/'+encodeURIComponent(handle)+'/':'https://www.instagram.com/explore/tags/'+encodeURIComponent(keyword.replace(/[#\s]+/g,''))+'/');
   return `<a class="text-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Buka ${handle?'profil':'pencarian'} di ${s.platform} ${icon('right')}</a>`;
 }
-function utmBuilder(){
-  return `<details class="panel utm-panel"><summary>Buat tautan kampanye (UTM)</summary><form id="utm-form" class="social-controls">
+function utmBuilder(open=false){
+  return `<details class="panel utm-panel" ${open?'open':''}><summary>Buat tautan kampanye (UTM)</summary><form id="utm-form" class="social-controls">
     ${field('url','URL tujuan','',{type:'url',required:true})}${field('source','Sumber','tiktok',{required:true})}
     ${field('medium','Medium','organic_social',{required:true})}${field('campaign','Nama kampanye','',{required:true})}
     <button class="button">Buat tautan</button></form><output id="utm-output" aria-live="polite"></output></details>`;

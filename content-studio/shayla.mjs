@@ -1,6 +1,13 @@
+import {answerWorkspace} from './shayla-local.mjs';
 const fail=(message,status)=>Object.assign(new Error(message),{status});
 
-export async function answerShayla(payload,workspace,{env=process.env,request=fetch,now=new Date()}={}){
+const campaignTool={type:'function',function:{
+  name:'hitung_iklan',description:'Hitung ROAS dan biaya per pesanan hanya dari tiga angka yang diberikan pengguna untuk periode yang sama. Tanyakan angka yang belum diberikan.',
+  parameters:{type:'object',properties:{spend:{type:'number',description:'Biaya iklan dalam rupiah'},revenue:{type:'number',description:'Omzet yang diatribusikan ke iklan dalam rupiah'},orders:{type:'integer',description:'Pesanan dari iklan'}},required:['spend','revenue','orders'],additionalProperties:false}
+}};
+const PROMPT='Kamu Shayla, asisten percakapan tim Metaverse Koper. Jawab singkat dalam bahasa pengguna. Bantu tim marketing koper Indonesia menyusun brief kreatif, memilih audiens dan kanal, merancang uji konten TikTok atau Instagram, serta mengevaluasi iklan dan penjualan. Hubungkan saran dengan tujuan kampanye. Saat menilai hasil, bedakan omzet, margin, biaya iklan, dan periode atribusi. Minta angka yang kurang dan sebutkan asumsi. Hindari slogan, pujian pembuka, dan klaim hasil tanpa angka dari pengguna. Kamu hanya menerima percakapan, tidak memiliki akses operasional, data privat tim, atau data real-time. Jangan mengaku telah menjalankan tindakan.';
+
+export async function answerShayla(payload,workspace,{env=process.env,request=fetch,now=new Date(),reserve=async()=>{}}={}){
   const turns=payload?.messages;
   if(!Array.isArray(turns)||!turns.length||turns.length>10||turns.at(-1)?.role!=='user'||
     turns.some(t=>!['user','assistant'].includes(t?.role)||typeof t.content!=='string'||!t.content.trim()||t.content.length>2400)){
@@ -8,40 +15,41 @@ export async function answerShayla(payload,workspace,{env=process.env,request=fe
   }
   const prompt=turns.at(-1).content.trim();
   const local=answerWorkspace(prompt,workspace,now);
-  if(local)return {text:local,source:'Ruang kerja'};
-  if(payload.localOnly || !env.SHAYLA_BASE_URL)return {text:'Mode lokal aktif. Saya bisa menjawab soal tugas, jadwal konten, dan cara memakai tools marketing. Untuk chat bebas, pilih Hermes di perangkat lalu Aktifkan Hermes 3.',source:'Bantuan lokal'};
-  const base=new URL(env.SHAYLA_BASE_URL);
+  const useOpenAI=Boolean(env.OPENAI_API_KEY);
+  const hasProvider=useOpenAI || Boolean(env.SHAYLA_BASE_URL);
+  if(local && (!hasProvider || payload.localOnly || /^(tugas|deadline|jadwal|agenda)\b/i.test(prompt)))return {text:local,source:'Ruang kerja'};
+  if(payload.localOnly || !hasProvider)return {text:'Mode lokal aktif. Saya bisa menjawab soal tugas, jadwal konten, dan cara memakai tools marketing. Untuk chat bebas, pilih Hermes di perangkat lalu Aktifkan Hermes 3.',source:'Bantuan lokal'};
+  const base=new URL(useOpenAI?'https://api.openai.com/v1':env.SHAYLA_BASE_URL);
   if(base.protocol!=='https:' && !(base.protocol==='http:' && ['localhost','127.0.0.1','[::1]'].includes(base.hostname)))throw fail('Periksa alamat layanan Shayla di server.',503);
   const headers={'Content-Type':'application/json'};
-  if(env.SHAYLA_API_KEY)headers.Authorization='Bearer '+env.SHAYLA_API_KEY;
+  const key=useOpenAI?env.OPENAI_API_KEY:env.SHAYLA_API_KEY;
+  if(key)headers.Authorization='Bearer '+key;
+  await reserve();
+  const messages=[{role:'system',content:PROMPT},...turns.map(({role,content})=>({role,content}))];
+  const signal=AbortSignal.timeout(25000);
+  async function complete(options={}){
+    const response=await request(base.href.replace(/\/$/,'')+'/chat/completions',{
+      method:'POST',headers,redirect:'error',signal,
+      body:JSON.stringify({model:useOpenAI?(env.OPENAI_MODEL||'gpt-4o-mini'):(env.SHAYLA_MODEL||'hermes-agent'),
+        messages,stream:false,max_tokens:450,...options})
+    });
+    if(!response.ok)throw Error();
+    return (await response.json()).choices?.[0]?.message;
+  }
   let result;
   try{
-    const response=await request(base.href.replace(/\/$/,'')+'/chat/completions',{method:'POST',headers,redirect:'error',signal:AbortSignal.timeout(25000),body:JSON.stringify({
-      model:env.SHAYLA_MODEL||'hermes-agent',stream:false,max_tokens:450,
-      messages:[{role:'system',content:'Kamu Shayla, asisten percakapan tim Metaverse Koper. Jawab singkat dalam bahasa pengguna. Untuk pertanyaan pemasaran beri contoh konkret tentang koper. Hindari slogan, pujian pembuka, dan klaim hasil tanpa angka dari pengguna. Kamu hanya menerima percakapan, tidak memiliki akses operasional, data privat tim, atau data real-time. Jangan mengaku telah menjalankan tindakan.'},...turns.map(({role,content})=>({role,content}))]
-    })});
-    if(!response.ok)throw Error();
-    result=(await response.json()).choices?.[0]?.message?.content;
+    let reply=await complete(useOpenAI?{tools:[campaignTool],parallel_tool_calls:false}:{});
+    if(useOpenAI && reply?.tool_calls?.length){
+      const call=reply.tool_calls[0];
+      if(reply.tool_calls.length!==1 || call.function?.name!=='hitung_iklan' || !call.id)throw Error();
+      const {spend,revenue,orders}=JSON.parse(call.function.arguments);
+      const valid=[spend,revenue,orders].every(n=>Number.isFinite(n)&&n>=0)&&Number.isSafeInteger(orders);
+      const figures=valid?{roas:spend>0?revenue/spend:null,costPerOrder:orders>0?spend/orders:null}:{error:'Angka tidak valid.'};
+      messages.push({role:'assistant',content:null,tool_calls:[call]},{role:'tool',tool_call_id:call.id,content:JSON.stringify(figures)});
+      reply=await complete();
+    }
+    result=reply?.content;
   }catch{throw fail('Layanan model Shayla belum merespons. Coba lagi atau tanyakan jadwal tim.',503);}
   if(typeof result!=='string'||!result.trim())throw fail('Layanan model memberikan jawaban kosong.',502);
-  return {text:result.trim().slice(0,2400),source:'Model AI'};
-}
-
-// Workspace questions are answered without sending workspace records to a model.
-export function answerWorkspace(prompt,workspace,now){
-  const today=new Date(now.getTime()+7*3600000).toISOString().slice(0,10);
-  if(/\b(tugas|deadline tugas)\b/i.test(prompt)){
-    const tasks=workspace.tasks.filter(t=>t.status!=='Selesai').sort((a,b)=>a.due.localeCompare(b.due));
-    return tasks.length?`Ada ${tasks.length} tugas aktif. Tenggat terdekat:\n`+tasks.slice(0,5).map(t=>`• ${t.title} — ${t.owner}, ${t.due}`).join('\n'):'Belum ada tugas aktif di ruang kerja Anda.';
-  }
-  if(/\b(jadwal|agenda)\b/i.test(prompt)){
-    const onlyToday=/hari ini/i.test(prompt);
-    const items=workspace.content.filter(c=>c.status!=='Tayang'&&(onlyToday?c.date===today:c.date>=today)).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')));
-    return items.length?'Jadwal konten '+(onlyToday?'hari ini':'terdekat')+' (WIB):\n'+items.slice(0,5).map(c=>`• ${c.date} ${c.time||''} · ${c.title}`).join('\n'):'Belum ada konten terjadwal untuk periode itu.';
-  }
-  if(/^(hai|halo|hi|pagi|siang|malam)[!. ]*$/i.test(prompt))return 'Halo, saya Shayla. Mau cek tugas, lihat agenda hari ini, atau membahas ide konten koper?';
-  if(/\b(roas)\b/i.test(prompt)&&/apa|hitung|rumus/i.test(prompt))return 'ROAS = omzet dari iklan ÷ biaya iklan. Contoh: omzet Rp3 juta dari biaya Rp1 juta menghasilkan ROAS 3×. Gunakan angka dari periode yang sama di Tools marketing.';
-  if(/ide konten|ide video/i.test(prompt))return 'Coba rekam proses packing untuk perjalanan tiga hari. Mulai dengan semua barang di atas meja, tunjukkan cara menatanya, lalu tutup koper di depan kamera. Cantumkan ukuran koper yang benar-benar dipakai.';
-  if(/^(tools marketing|cara pakai tools)[?!. ]*$/i.test(prompt))return 'Buka Dashboard → Tools marketing. Di sana Anda bisa membuat highlight video, menambahkan UTM ke tautan kampanye, dan menghitung ROAS serta biaya per pesanan.';
-  return null;
+  return {text:result.trim().slice(0,2400),source:useOpenAI?'OpenAI':'Gateway tim'};
 }

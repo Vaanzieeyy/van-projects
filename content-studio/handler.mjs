@@ -61,7 +61,18 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
           const input=await body(req);
           const db=await store().get(), role=auth.profileIn(req,db);
           if(!role)throw fail('Sesi berakhir. Silakan masuk lagi.',401);
-          return send(200,await answerShayla(input,workspaceState(db,role,false)));
+          return send(200,await answerShayla(input,workspaceState(db,role,false),{
+            reserve:()=>store().change(current=>{
+              const profile=auth.profileIn(req,current);
+              if(!profile)throw fail('Silakan masuk kembali.',401);
+              const minute=Math.floor(Date.now()/60000);
+              current.shaylaUsage??={};
+              const usage=current.shaylaUsage[profile.id];
+              const count=usage?.minute===minute?usage.count:0;
+              if(count>=10)throw fail('Batas 10 pesan per menit tercapai. Coba lagi sebentar.',429);
+              current.shaylaUsage[profile.id]={minute,count:count+1};
+            })
+          }));
         }
         if (path==='/api/social/status' && req.method==='GET') return send(200,social.dashboard());
         if (path==='/api/social/search' && req.method==='POST') return send(200,await social.search(await body(req)));
