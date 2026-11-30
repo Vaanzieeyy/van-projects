@@ -10,7 +10,7 @@ function tool(name,description,properties,required){
 export function taskTools(profile){
   const tools=[tool('cari_tugas','Cari tugas yang dapat dilihat akun aktif. Gunakan untuk pertanyaan progres dan tenggat. Pencarian kosong menampilkan tugas aktif.',{keyword:string},['keyword']),tool('ubah_status_tugas','Ubah status satu tugas atas perintah eksplisit pengguna. Gunakan judul persis. Untuk Selesai minta ringkasan hasil yang benar-benar diberikan pengguna.',
     {title:string,status:{type:'string',enum:['Terbuka','Dikerjakan','Selesai']},result:string},['title','status'])];
-  if(profile?.canAssign)tools.push(tool('berikan_tugas','Tugaskan satu pekerjaan kepada Reva atas perintah eksplisit Vanza. Tanyakan tenggat jika belum disebutkan. Kirim tanggal WIB dalam format YYYY-MM-DD.',
+  if(profile?.role==='head' && profile.canAssign)tools.push(tool('berikan_tugas','Tugaskan satu pekerjaan kepada Reva atas perintah eksplisit Vanza. Tanyakan tenggat jika belum disebutkan. Kirim tanggal WIB dalam format YYYY-MM-DD.',
     {title:string,due:string,instructions:string},['title','due']));
   return tools;
 }

@@ -21,8 +21,8 @@ function clean(group,input,db) {
   return item;
 }
 export const profiles = {
-  vanza:{id:'vanza',name:'Vanza',title:'Head of Sales Marketing & Creative',canEdit:true,canAssign:true},
-  reva:{id:'reva',name:'Reva',title:'Digital Marketing',canEdit:true}
+  vanza:{id:'vanza',role:'head',name:'Vanza',title:'Head of Sales Marketing & Creative',canEdit:true,canAssign:true},
+  reva:{id:'reva',role:'digital-marketing',name:'Reva',title:'Digital Marketing',canEdit:true}
 };
 
 const starterCompetitors = ['Roaming','Hanke','Danke'].map(name=>({id:name.toLowerCase(),name,TikTok:'',Instagram:''}));
@@ -44,7 +44,10 @@ const strategyPhases = ['Belum mulai','Dalam proses','Selesai'];
 const str = value => String(value ?? '').trim().slice(0,2000);
 
 function changeTask(db, item, method, input, createId, profile) {
-  if (profile.canAssign) {
+  const head=profile.role==='head' && profile.canAssign;
+  if(!head && (method!=='PUT' || (input?.owner!==undefined && input.owner!==profile.name)))throw fail('Delegasi tugas hanya tersedia untuk Head.',403);
+  if (head) {
+    if(input?.owner!==undefined && input.owner!=='Reva' && (!item || item.owner!==input.owner))throw fail('Tugas hanya dapat didelegasikan kepada Reva.',400);
     if(method==='DELETE'){db.tasks.splice(db.tasks.indexOf(item),1);return {ok:true};}
     if (!['POST','PUT'].includes(method)) throw fail('Gunakan perubahan penugasan untuk mengelola tugas.',405);
     const assignment=clean('tasks',input,db);

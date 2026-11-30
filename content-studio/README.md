@@ -122,3 +122,5 @@ Di **Tools marketing → Studio video**, pilih video mentah dan, bila ada, video
 ### Penugasan melalui Shayla
 
 Dengan OpenAI aktif, Vanza dapat menulis “Tugaskan Reva membuat brief video koper Nova, tenggat 4 Desember 2026”. Reva dapat meminta “Ubah status tugas Buat brief video koper Nova menjadi Dikerjakan” dengan judul persis seperti di daftar. Untuk menyelesaikan tugas, sertakan ringkasan hasil. Server menyimpan perubahan dan log aktivitas dalam transaksi yang sama. Tautan di balasan membuka daftar tugas. Mode offline dan Hermes di perangkat menyediakan percakapan tanpa menjalankan tindakan ini.
+
+Panduan mendapatkan token per platform, mengaktifkan deployment otomatis, dan memeriksa hasilnya tersedia di [Panduan Vercel](PANDUAN-VERCEL.md).

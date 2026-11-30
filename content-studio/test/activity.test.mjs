@@ -38,3 +38,11 @@ test('Vanza dapat mengedit pekerjaan tim tanpa mengambil alih PIC',()=>{
   edit(profiles.vanza,tp,'DELETE');
   assert.equal(db.tasks.length,0);
 });
+test('Reva cannot create or reassign tasks through the task API',()=>{
+ const db={tasks:[],marketing:[],content:[]};
+ const payload={title:'Brief video',due:'2026-12-04',owner:'Reva'};
+ assert.throws(()=>applyChange(db,'/api/tasks','POST',payload,()=> 'task',profiles.reva),{status:403});
+ applyChange(db,'/api/tasks','POST',payload,()=> 'task',profiles.vanza);
+ assert.throws(()=>applyChange(db,'/api/tasks/task','PUT',{status:'Dikerjakan',owner:'Vanza'},()=>'',profiles.reva),{status:403});
+ assert.equal(db.tasks[0].owner,'Reva');
+});

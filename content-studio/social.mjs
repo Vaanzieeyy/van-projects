@@ -14,7 +14,16 @@ function imageUrl(raw) {
   return url?.protocol==='https:' && /(?:^|\.)(?:fbcdn\.net|cdninstagram\.com|tiktokcdn(?:-us|-eu)?\.com|tiktokv\.com|tiktokcdn-in\.com|tiktokcdnrow\.com)$/.test(url.hostname) ? url.href : '';
 }
 
-// Bare "koper" is ambiguous (including Koper, Slovenia). Require luggage context.
+function album(post){
+  const items=post.children?.data??post.children;
+  if(!Array.isArray(items))return [];
+  return items.slice(0,20).flatMap(item=>{
+    const url=imageUrl(item?.media_url);
+    return url && ['IMAGE','VIDEO'].includes(item.media_type)?[{type:item.media_type,url}]:[];
+  });
+}
+
+// Bare "koper"  is ambiguous (including Koper, Slovenia). Require luggage context.
 export function luggageMatch(value){
   const title=String(value??'').normalize('NFKC').toLowerCase();
   if(/\b(luggage|suitcases?|carry[ -]?on|bagasi|valise)\b/.test(title))return true;
@@ -38,9 +47,13 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
     if (!res.ok || !data || data.error && data.error.code!=='ok') {
       if([401,403].includes(res.status) && ['sepiasearch.org','public.api.bsky.app'].includes(new URL(url).hostname))throw fail('Indeks publik menolak permintaan ini. Coba lagi nanti atau pilih sumber publik lain.',502);
       if ([401,403].includes(res.status) || [10,190,200].includes(data?.error?.code)) throw fail('Akses platform ditolak. Admin perlu memeriksa token dan izin aplikasi.',502);
-      throw fail('Platform tidak dapat menyediakan data untuk permintaan ini.',502);
+      throw Object.assign(fail('Platform tidak dapat menyediakan data untuk permintaan ini.',502),{providerCode:data?.error?.code});
     }
     return data;
+  }
+  async function withChildren(load){
+    try{return await load(',children{media_type,media_url}');}
+    catch(error){if(error.providerCode!==100)throw error;return load('');}
   }
   function graph(path,params) {
     if (!dashboard().instagram) throw fail('Hubungkan META_ACCESS_TOKEN dan INSTAGRAM_BUSINESS_ID untuk memakai Instagram.',503);
@@ -127,19 +140,23 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
           if(!env.THREADS_ACCESS_TOKEN)throw fail('Hubungkan THREADS_ACCESS_TOKEN dengan izin threads_keyword_search.',503);
           const url=new URL('https://graph.threads.net/v1.0/keyword_search');
           url.search=new URLSearchParams({q:keyword,search_type:'RECENT',fields:'id,text,username,permalink,timestamp,media_type,media_url',...(cursor?{after:cursor}:{})});
-          const result=await remote(url,{headers:{Authorization:'Bearer '+env.THREADS_ACCESS_TOKEN}});
+          const baseFields=url.searchParams.get('fields');
+          const result=await withChildren(extra=>{
+            url.searchParams.set('fields',baseFields+extra);
+            return remote(url,{headers:{Authorization:'Bearer '+env.THREADS_ACCESS_TOKEN}});
+          });
           if(!Array.isArray(result.data))throw fail('Format hasil Threads tidak dikenali.',502);
           return {next:result.paging?.next?result.paging.cursors?.after:null,items:result.data.map(v=>({
             title:text(v.text)||'Unggahan Threads',author:text(v.username),url:link(v.permalink,['threads.net','www.threads.net','threads.com','www.threads.com']),
-            date:Date.parse(v.timestamp),video:v.media_type==='VIDEO'?imageUrl(v.media_url):'',image:v.media_type==='IMAGE'?imageUrl(v.media_url):'',views:null,likes:null,comments:null
+            album:album(v),date:Date.parse(v.timestamp),video:v.media_type==='VIDEO'?imageUrl(v.media_url):'',image:v.media_type==='IMAGE'?imageUrl(v.media_url):'',views:null,likes:null,comments:null
           }))};
         }
 
         if (platform==='Instagram') {
           let records,paging;
           if (mode==='account') {
-            const fields='business_discovery.username('+keyword+'){username,media.limit(50)'+(cursor?'.after('+cursor+')':'')+'{id,caption,permalink,timestamp,media_type,media_url,thumbnail_url,like_count,comments_count}}';
-            const response=await graph(igId,{fields});
+            const fields='business_discovery.username('+keyword+'){username,media.limit(50)'+(cursor?'.after('+cursor+')':'')+'{id,caption,permalink,timestamp,media_type,media_url,thumbnail_url,like_count,comments_count';
+            const response=await withChildren(extra=>graph(igId,{fields:fields+extra+'}}'}));
             if (!response.business_discovery) throw fail('Profil bisnis atau kreator Instagram tidak ditemukan.',404);
             paging=response.business_discovery.media?.paging;
             records=response.business_discovery.media?.data ?? [];
@@ -147,12 +164,12 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
             const tags=await graph('ig_hashtag_search',{user_id:igId,q:tag});
             const id=tags.data?.[0]?.id;
             if (!validId(id)) return {items:[]};
-            const response=await graph(id+'/top_media',{user_id:igId,fields:'id,caption,permalink,timestamp,media_type,media_url,like_count,comments_count',limit:50,...(cursor?{after:cursor}:{})});
+            const response=await withChildren(extra=>graph(id+'/top_media',{user_id:igId,fields:'id,caption,permalink,timestamp,media_type,media_url,like_count,comments_count'+extra,limit:50,...(cursor?{after:cursor}:{})}));
             paging=response.paging;
             records=response.data;
           }
           if (!Array.isArray(records)) throw fail('Format hasil Instagram tidak dikenali.',502);
-          return {next:paging?.next?paging.cursors?.after:null,items:records.map(v=>({title:text(v.caption)||'#'+tag,author:mode==='account'?keyword:'',video:v.media_type==='VIDEO'?imageUrl(v.media_url):'',image:imageUrl(v.media_type==='VIDEO'?v.thumbnail_url:v.media_url),url:link(v.permalink,['www.instagram.com','instagram.com']),date:Date.parse(v.timestamp),likes:count(v.like_count),comments:count(v.comments_count),views:null}))};
+          return {next:paging?.next?paging.cursors?.after:null,items:records.map(v=>({album:album(v),title:text(v.caption)||'#'+tag,author:mode==='account'?keyword:'',video:v.media_type==='VIDEO'?imageUrl(v.media_url):'',image:imageUrl(v.media_type==='VIDEO'?v.thumbnail_url:v.media_url),url:link(v.permalink,['www.instagram.com','instagram.com']),date:Date.parse(v.timestamp),likes:count(v.like_count),comments:count(v.comments_count),views:null}))};
         }
         if (!env.TIKAPI_KEY) throw fail('Hubungkan TIKAPI_KEY untuk mencari video TikTok di dalam Marketingku.',503);
         const tikapi=(path,params)=>remote('https://api.tikapi.io/public/'+path+'?'+new URLSearchParams(params),{headers:{'X-API-KEY':env.TIKAPI_KEY}});

@@ -291,7 +291,7 @@ function forgetHermes(){
   if(engine){engine.interruptGenerate();engine.unload().catch(()=>{});}
 }
 function chatPanel(){
-  return `<section class="panel shayla-chat"><div class="chat-actions">${['Jadwal hari ini','Tugas aktif',assignable()?'Bantu buat tugas untuk Reva':'Bantu perbarui status tugas'].map(q=>`<button class="button" data-ask-shayla="${q}">${q}</button>`).join('')}<button class="button" data-clear-shayla>Percakapan baru</button></div>
+  return `<section class="panel shayla-chat"><p class="chat-provider">${esc(hermesEngine?'Hermes di perangkat':db?.chatProvider||'Lokal')} · ${(db?.chatProvider==='OpenAI'||hermesEngine||db?.chatProvider==='Gateway tim')?'Percakapan':'Bantuan ruang kerja'}</p><div class="chat-actions">${['Jadwal hari ini','Tugas aktif',assignable()?'Bantu buat tugas untuk Reva':'Bantu perbarui status tugas'].map(q=>`<button class="button" data-ask-shayla="${q}">${q}</button>`).join('')}<button class="button" data-clear-shayla>Hapus riwayat</button></div>
     <details class="hermes-settings"><summary>Hermes di perangkat</summary><p>Unduhan awal beberapa GB dan sekitar 3 GB memori GPU. Setelah siap, chat bebas diproses di browser.</p><button type="button" class="button" data-enable-hermes>Aktifkan Hermes 3</button><p role="status" data-hermes-status></p></details>
     <div class="shayla-log" role="log" aria-live="polite">${chatMessages()}</div><form class="shayla-form"><label class="form-field">Pesan untuk Shayla<input name="prompt" maxlength="2400" required autocomplete="off" placeholder="Tanya Shayla…"></label><button class="button primary" ${shaylaBusy?'disabled':''}>Kirim</button></form></section>`;
 }
@@ -304,6 +304,8 @@ function updateChat(){
     const log=panel.querySelector('.shayla-log');
     log.innerHTML=chatMessages();log.scrollTop=log.scrollHeight;
     panel.querySelector('.shayla-form button').disabled=shaylaBusy;
+    panel.querySelector('[data-clear-shayla]').disabled=!shaylaTurns.length;
+    if(hermesEngine)panel.querySelector('.chat-provider').textContent='Hermes di perangkat · Percakapan';
     panel.querySelector('[data-enable-hermes]').disabled=hermesLoading||!!hermesEngine;
     panel.querySelector('[data-hermes-status]').textContent=hermesMessage;
   }
@@ -341,7 +343,7 @@ function dashboard() {
   const deadlines = sorted(db.tasks,'due').filter(i=>i.status!=='Selesai');
   const analytics = projectStats();
   return heading('Dashboard Konten','Ruang kerja tim marketing Metaverse Koper.',editable()?button('Konten baru','content'):`<a class="button primary" href="#vip">${icon('spark')} Laporan VIP</a>`) +
-    `<section class="workspace-banner" aria-labelledby="banner-title"><div class="banner-copy"><small>Metaverse Koper</small><h2 id="banner-title">Ruang kerja marketing</h2><p>Vanza membagi tugas dan meninjau hasil kampanye. Reva mengatur jadwal tayang dan mencatat hasil tiap unggahan. Buka tracker untuk melihat pekerjaan yang perlu ditindaklanjuti.</p><a class="button" href="#tracker">Buka tracker konten ${icon('right')}</a></div><div class="collection-photo" role="img" aria-label="Empat koper Metaverse berwarna navy, hitam, abu-abu, dan merah muda"></div></section>
+    `<section class="workspace-banner" aria-labelledby="banner-title"><div class="banner-copy"><small>Metaverse Koper</small><h2 id="banner-title">Ruang kerja marketing</h2><p>Marketingku menyatukan riset, jadwal konten, penugasan, dan laporan kampanye. Tim bisa melihat siapa yang mengerjakan setiap brief, kapan konten harus tayang, dan bagaimana hasilnya setelah terbit.</p><a class="button" href="#tracker">Buka tracker konten ${icon('right')}</a></div><div class="collection-photo" role="img" aria-label="Empat koper Metaverse berwarna navy, hitam, abu-abu, dan merah muda"></div></section>
      <nav class="workflow-links" aria-label="Alur kerja marketing">${[['feed','Riset kompetitor'],['kalender','Jadwal konten'],['tugas','Penugasan'],['tools','Tools marketing'],['shayla','Tanya Shayla'],['tracker','Progres konten'],['performa','Evaluasi hasil'],['pengingat','Pengingat']].map(([route,label])=>`<a href="#${route}">${icon(pages[route].icon)}<span>${label}</span></a>`).join('')}</nav>
      ${recommendationPanel()}<section class="stats" aria-label="Ringkasan">
        ${stat('Rencana konten',number.format(db.content.length),'Seluruh konten terdaftar','calendar')}
@@ -458,6 +460,12 @@ function playerUrl(raw,platform){
   const id=/^\/videos\/watch\/([a-f0-9-]{36})$/i.exec(link.pathname)?.[1];
   return platform==='PeerTube' && id?link.origin+'/videos/embed/'+id+'?autoplay=1&muted=1':'';
 }
+function postGallery(post){
+  const slides=post.album;
+  if(!slides?.length)return '';
+  return `<div class="post-album" tabindex="0" aria-label="Geser isi album">${slides.map((slide,i)=>
+    `<figure>${slide.type==='VIDEO'?`<video controls playsinline preload="none" src="${esc(slide.url)}"></video>`:`<img loading="lazy" referrerpolicy="no-referrer" src="${esc(slide.url)}" alt="Foto ${i+1} dari ${slides.length}">`}<figcaption>${i+1} / ${slides.length}</figcaption></figure>`).join('')}</div>`;
+}
 function inlinePlayer(post,platform){
   const src=post.video||playerUrl(post.url,platform);
   if(!src)return '';
@@ -546,7 +554,7 @@ function feedPage(){
   return heading('Pantau percakapan koper','Unggahan publik diperiksa setiap 60 detik selama halaman ini aktif. Pilih platform atau brand untuk mengganti pantauan.')+
     `<section class="direct-feed"><div class="feed-controls"><div class="feed-platforms" role="group" aria-label="Platform">${['PeerTube','TikTok via Bluesky','TikTok','Threads','X','Instagram'].map(p=>`<button type="button" data-feed-platform="${p}" aria-pressed="${feed.platform===p}">${p}</button>`).join('')}</div>
     <select id="feed-brand" aria-label="Brand kompetitor">${options([['','Topik koper'],...db.competitors.map(b=>[b.id,b.name])],feed.brand)}</select></div>
-    <form class="watch-search" id="feed-keyword"><label>Cari video<input name="keyword" maxlength="80" required value="${esc(feed.topic)}"></label><button class="button primary">Cari</button></form>
+    <form class="watch-search" id="feed-keyword"><label>Cari unggahan<input name="keyword" maxlength="80" required value="${esc(feed.topic)}"></label><button class="button primary">Cari</button></form>
     <details class="paste-video"><summary>Putar tautan video TikTok</summary><form class="watch-search" id="feed-paste"><label>Tautan lengkap TikTok<input type="url" name="url" required placeholder="https://www.tiktok.com/@akun/video/…"></label><button class="button">Putar video</button></form></details>
     <div class="new-posts" id="feed-new"></div><div id="feed-stream">${feedStream()}</div></section>`;
 }
@@ -572,7 +580,7 @@ function feedStream(){
   ${r && !rows.length?'<p class="empty">Sumber tidak mengembalikan unggahan untuk topik ini.</p>':''}
   ${tagTrends(rows)}
   <div class="media-rail" tabindex="0" aria-label="Geser unggahan">${rows.map(v=>`<article class="stream-post" data-permalink="${esc(v.url)}"><header><strong>${esc(v.author?'@'+v.author:q.platform)}</strong><time datetime="${esc(v.publishedAt)}">${completedDate(v.publishedAt)}</time></header>
-  ${inlinePlayer(v,q.platform)||(v.image?`<a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka unggahan asli"><img class="stream-photo" src="${esc(v.image)}" alt="" loading="lazy" referrerpolicy="no-referrer"></a>`:'')}
+  ${postGallery(v)||inlinePlayer(v,q.platform)||(v.image?`<a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka unggahan asli"><img class="stream-photo" src="${esc(v.image)}" alt="" loading="lazy" referrerpolicy="no-referrer"></a>`:'')}
   <p>${esc(v.title)}</p><footer><span>${[['tayangan',v.views],['suka',v.likes],['komentar',v.comments]].filter(([,n])=>n!=null).map(([label,n])=>number.format(n)+' '+label).join(' · ')}</span><a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">Lihat unggahan ↗</a></footer></article>`).join('')}</div>
   ${r?.nextCursor?`<button type="button" class="button" data-feed-more ${feed.pending?'disabled':''}>Muat unggahan berikutnya</button>`:''}
   ${db.demo?'':`<button class="button" data-feed-refresh ${feed.pending?'disabled':''}>${feed.pending?'Memuat unggahan…':'Perbarui feed'}</button>`}`;
@@ -704,11 +712,12 @@ function socialResults() {
       const brief=db.research.find(r=>r.source===v.url);
       const author=v.author?'@'+v.author:result.platform;
       const details=[['Tayangan',v.views],['Suka',v.likes],['Komentar',v.comments]].filter(([,n])=>n!=null);
-      const player=inlinePlayer(v,result.platform);
-      return `<article class="post-card">${player||`<a class="post-cover" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka unggahan ${esc(author)}">
+      const player=postGallery(v)||inlinePlayer(v,result.platform);
+      const textOnly=!player&&!v.image;
+      return `<article class="post-card">${player||(textOnly?'':`<a class="post-cover" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka unggahan ${esc(author)}">
         <span class="cover-caption">${esc(v.title)}</span>${v.image?`<img src="${esc(v.image)}" loading="lazy" alt="" referrerpolicy="no-referrer">`:''}
-        <span class="post-source">${esc(result.platform)}</span></a>`}<div class="post-body"><strong>${esc(author)}</strong><small>${completedDate(v.publishedAt)}</small>
-        ${v.image||player?`<p>${esc(v.title)}</p>`: ''}<div class="post-stats">${details.map(([label,n])=>`<span title="${esc(label)}"><b>${compactMetrics.format(n)}</b> ${label}</span>`).join('')}</div>
+        <span class="post-source">${esc(result.platform)}</span></a>`)}<div class="post-body"><strong>${esc(author)}</strong><small>${completedDate(v.publishedAt)}</small>
+        <p>${esc(v.title)}</p>${textOnly?`<a class="text-link" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">Buka unggahan asli</a>`:''}<div class="post-stats">${details.map(([label,n])=>`<span title="${esc(label)}"><b>${compactMetrics.format(n)}</b> ${label}</span>`).join('')}</div>
         <div class="post-rate">${v.rate==null?'Laju belum tersedia':number.format(Math.round(v.rate*10)/10)+' '+basis+'/jam'}${v.gain==null?'':`<small>${v.gain>0?'+':''}${number.format(v.gain)} ${basis} dalam ${v.minutes} menit</small>`}</div>
         ${brief?action('research',brief.id,'Lihat catatan'):editable()?`<button class="button" data-save-post="${index}">Simpan ke riset</button>`:''}</div></article>`;
     }).join('')}</div>${s.pageTrail.length?'<button class="button" data-prev-page>Halaman sebelumnya</button>':''}${result.nextCursor?'<button class="button" data-next-page>Halaman berikutnya</button>':''}${result.rows.length?'':`<div class="empty"><p>${result.sourceCount===0?'Platform mengembalikan daftar kosong untuk pencarian ini.':result.offTopic && !result.usableCount?'Hasil yang ditemukan belum menunjukkan konteks koper perjalanan.':result.usableCount===0?'Platform mengirim hasil, tetapi tautan atau waktu terbitnya belum dapat divalidasi.':number.format(result.usableCount)+' hasil dengan tanggal terbit yang valid berada di luar periode pilihan.'}</p>${result.days && result.usableCount?'<button type="button" class="button" data-all-dates>Lihat hasil semua tanggal</button>':''}</div>`}`;
@@ -1306,18 +1315,54 @@ exportButton.innerHTML=icon('download')+' Ekspor CSV';
 exportButton.addEventListener('click',exportCsv);
 window.addEventListener('hashchange',()=>{resetFeed();render();reloadTracker();window.scrollTo(0,0);});
 const floatingChat=document.querySelector('#chat-float');
+function allowDrag(handle,panel){
+  handle.addEventListener("dragstart",event=>event.preventDefault());
+  let drag=null,moved=false;
+  function position(x,y){
+    const rect=panel.getBoundingClientRect();
+    panel.style.left=Math.max(0,Math.min(innerWidth-rect.width,x))+'px';
+    panel.style.top=Math.max(0,Math.min(innerHeight-rect.height,y))+'px';
+    panel.style.right='auto';panel.style.bottom='auto';
+  }
+  handle.addEventListener('pointerdown',e=>{
+    if(!e.isPrimary||e.button!==0)return;
+    const rect=panel.getBoundingClientRect();
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:rect.left,top:rect.top};moved=false;
+    handle.setPointerCapture(e.pointerId);
+  });
+  handle.addEventListener('pointermove',e=>{
+    if(!drag||drag.id!==e.pointerId)return;
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    if(Math.hypot(dx,dy)>5)moved=true;
+    if(moved)position(drag.left+dx,drag.top+dy);
+  });
+  handle.addEventListener('lostpointercapture',()=>{drag=null;});
+  handle.addEventListener('click',e=>{if(moved && e.detail){e.preventDefault();e.stopImmediatePropagation();}moved=false;},true);
+  handle.addEventListener('keydown',e=>{
+    const delta={ArrowLeft:[-24,0],ArrowRight:[24,0],ArrowUp:[0,-24],ArrowDown:[0,24]}[e.key];
+    if(!delta)return;
+    e.preventDefault();const rect=panel.getBoundingClientRect();position(rect.left+delta[0],rect.top+delta[1]);
+  });
+  function clamp(){if(panel.style.left && panel.getClientRects().length){const rect=panel.getBoundingClientRect();position(rect.left,rect.top);}}
+  window.addEventListener('resize',clamp);
+  new ResizeObserver(clamp).observe(panel);
+}
+const chatLauncher=document.querySelector('#chat-launch');
+allowDrag(chatLauncher,chatLauncher);
+allowDrag(document.querySelector('#chat-title'),floatingChat);
+floatingChat.addEventListener('keydown',e=>{if(e.key==='Escape')floatingChat.close();});
 document.querySelector('#chat-launch').addEventListener('click',()=>{
   if(!db)return;
-  document.querySelector('#chat-float-body').innerHTML=chatPanel();floatingChat.showModal();updateChat();
+  document.querySelector('#chat-float-body').innerHTML=chatPanel();floatingChat.show();updateChat();
   floatingChat.querySelector('[name=prompt]').focus();
 });
 document.querySelector('#chat-close').addEventListener('click',()=>floatingChat.close());
-floatingChat.addEventListener('close',()=>document.querySelector('#chat-float-body').replaceChildren());
+floatingChat.addEventListener('close',()=>{document.querySelector('#chat-float-body').replaceChildren();if(!chatLauncher.hidden)chatLauncher.focus();});
 document.addEventListener('click',event=>{
   if(event.target.closest('#chat-float a[href="#tugas"]'))floatingChat.close();
   const btn=event.target.closest('.shayla-chat button');if(!btn||!db)return;
   if(btn.dataset.askShayla)askShayla(btn.dataset.askShayla);
-  if(btn.hasAttribute('data-clear-shayla'))clearChat();
+  if(btn.hasAttribute('data-clear-shayla') && window.confirm('Hapus seluruh riwayat percakapan Shayla di sesi ini?'))clearChat();
   if(btn.hasAttribute('data-enable-hermes'))enableHermes();
 });
 document.addEventListener('submit',event=>{

@@ -120,7 +120,7 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
             const profile=auth.profileIn(req,db);
             if(!profile)throw fail('Sesi berakhir. Silakan masuk lagi.',401);
             logEvent(db,profile,req,'Akses ruang kerja');
-            return workspaceState(db,profile,false);
+            return {...workspaceState(db,profile,false),chatProvider:process.env.OPENAI_API_KEY?'OpenAI':process.env.SHAYLA_BASE_URL?'Gateway tim':'Lokal'};
           });
           return send(200,workspace);
         }

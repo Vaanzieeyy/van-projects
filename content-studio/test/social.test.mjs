@@ -76,3 +76,10 @@ test('Threads exposes token presence and validates playable media hosts',async()
   const {rows}=await service.search({platform:'Threads',keyword:'koper'});
   assert.deepEqual(rows.map(r=>r.video),['https://cdn.fbcdn.net/a.mp4','']);
 });
+test('Threads keeps text-only posts and ordered album slides',async()=>{
+ const seed={timestamp:new Date(now-1000).toISOString(),text:'Tips packing koper kabin'};
+ const children={data:[{media_type:'IMAGE',media_url:'https://images.fbcdn.net/first.jpg'},{media_type:'IMAGE',media_url:'https://images.fbcdn.net/second.jpg'}]};
+ const api=socialService({env:{THREADS_ACCESS_TOKEN:'test'},now:current,request:async()=>Response.json({data:[{...seed,permalink:'https://www.threads.com/@brand/post/abc'},{...seed,permalink:'https://www.threads.com/@brand/post/def',children}]})});
+ const {rows}=await api.search({platform:'Threads',keyword:'koper'});
+ assert.deepEqual(rows.map(r=>r.album.length),[0,2]);assert.match(rows[1].album[1].url,/second/);
+});
