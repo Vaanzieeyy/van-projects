@@ -453,10 +453,65 @@ function playerUrl(raw,platform){
   if(link.protocol!=='https:' || link.port || link.username || link.password)return '';
   if(['www.tiktok.com','tiktok.com','m.tiktok.com'].includes(link.hostname)){
     const id=/^\/@[\w.-]+\/video\/(\d{5,24})\/?$/.exec(link.pathname)?.[1];
-    return id?'https://www.tiktok.com/player/v1/'+id+'?autoplay=1':'';
+    return id?'https://www.tiktok.com/player/v1/'+id+'?autoplay=1&muted=1':'';
   }
   const id=/^\/videos\/watch\/([a-f0-9-]{36})$/i.exec(link.pathname)?.[1];
-  return platform==='PeerTube' && id?link.origin+'/videos/embed/'+id:'';
+  return platform==='PeerTube' && id?link.origin+'/videos/embed/'+id+'?autoplay=1&muted=1':'';
+}
+function inlinePlayer(post,platform){
+  const src=post.video||playerUrl(post.url,platform);
+  if(!src)return '';
+  return `<div class="inline-player" data-media="${esc(src)}" data-kind="${post.video?'video':'iframe'}" aria-label="Video ${esc(platform)}"></div>`;
+}
+let activePlayer=null;
+let scheduledPlayer=0;
+function syncPlayer(){
+  scheduledPlayer=0;
+  let best=null,score=0;
+  if(!document.hidden && !document.querySelector('dialog[open]')){
+    for(const box of document.querySelectorAll('.inline-player')){
+      const rect=box.getBoundingClientRect(),rail=box.closest('.media-rail').getBoundingClientRect();
+      const visible=Math.min(rect.bottom,rail.bottom,innerHeight)-Math.max(rect.top,rail.top,0);
+      if(visible>score && visible>=rect.height*.45){score=visible;best=box;}
+    }
+  }
+  if(best===activePlayer)return;
+  activePlayer?.replaceChildren();
+  activePlayer=best;
+  if(!best)return;
+  const media=document.createElement(best.dataset.kind);
+  if(media.tagName==='VIDEO'){
+    media.controls=true;media.muted=true;media.autoplay=true;media.playsInline=true;
+  }else{
+    media.title='Pemutar video';media.allow='autoplay; fullscreen; picture-in-picture';media.allowFullscreen=true;
+    media.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');
+  }
+  media.referrerPolicy='strict-origin-when-cross-origin';media.src=best.dataset.media;
+  best.append(media);
+}
+function queuePlayer(){if(!scheduledPlayer)scheduledPlayer=requestAnimationFrame(syncPlayer);}
+document.addEventListener('scroll',queuePlayer,{capture:true,passive:true});
+window.addEventListener('resize',queuePlayer);
+document.addEventListener('visibilitychange',syncPlayer);
+new MutationObserver(queuePlayer).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
+function updateStream(slot,html){
+  const old=slot.querySelector('.media-rail');
+  const top=old?.scrollTop||0;
+  const current=old?.querySelector('.inline-player:has(video),.inline-player:has(iframe)');
+  const fragment=document.createElement('template');fragment.innerHTML=html;
+  const rail=fragment.content.querySelector('.media-rail');
+  if(old && rail && current && [...rail.querySelectorAll('.inline-player')].some(p=>p.dataset.media===current.dataset.media)
+    && old.innerHTML.replace(/<(iframe|video)\b[^>]*>[\s\S]*?<\/\1>/gi,'')===rail.innerHTML){
+    // Keep the live player mounted during a background metadata check.
+    while(old.previousSibling)old.previousSibling.remove();
+    while(old.nextSibling)old.nextSibling.remove();
+    while(rail.previousSibling)old.before(fragment.content.firstChild);
+    while(rail.nextSibling)old.after(fragment.content.lastChild);
+    return false;
+  }
+  slot.replaceChildren(fragment.content);
+  if(rail)rail.scrollTop=top;
+  queuePlayer();return true;
 }
 function playVideo(src){
   const dialog=document.querySelector('#player-dialog');
@@ -516,9 +571,9 @@ function feedStream(){
   ${r?`<p class="social-caption">${q.platform==='Instagram' && q.mode==='keyword'?'Pilihan unggahan teratas dari hashtag Instagram. ':''}Urutan terbaru dari hasil yang dikembalikan platform.</p>`:''}
   ${r && !rows.length?'<p class="empty">Sumber tidak mengembalikan unggahan untuk topik ini.</p>':''}
   ${tagTrends(rows)}
-  ${rows.map(v=>`<article class="stream-post" data-permalink="${esc(v.url)}"><header><strong>${esc(v.author?'@'+v.author:q.platform)}</strong><time datetime="${esc(v.publishedAt)}">${completedDate(v.publishedAt)}</time></header>
-  ${playerUrl(v.url,q.platform)?`<button class="button primary play-inline" data-play-url="${esc(v.url)}" data-player-platform="${esc(q.platform)}">▶ Putar video</button>`:v.image?`<a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka unggahan asli"><img class="stream-photo" src="${esc(v.image)}" alt="" loading="lazy" referrerpolicy="no-referrer"></a>`:''}
-  <p>${esc(v.title)}</p><footer><span>${[['tayangan',v.views],['suka',v.likes],['komentar',v.comments]].filter(([,n])=>n!=null).map(([label,n])=>number.format(n)+' '+label).join(' · ')}</span><a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">Lihat unggahan ↗</a></footer></article>`).join('')}
+  <div class="media-rail" tabindex="0" aria-label="Geser unggahan">${rows.map(v=>`<article class="stream-post" data-permalink="${esc(v.url)}"><header><strong>${esc(v.author?'@'+v.author:q.platform)}</strong><time datetime="${esc(v.publishedAt)}">${completedDate(v.publishedAt)}</time></header>
+  ${inlinePlayer(v,q.platform)||(v.image?`<a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka unggahan asli"><img class="stream-photo" src="${esc(v.image)}" alt="" loading="lazy" referrerpolicy="no-referrer"></a>`:'')}
+  <p>${esc(v.title)}</p><footer><span>${[['tayangan',v.views],['suka',v.likes],['komentar',v.comments]].filter(([,n])=>n!=null).map(([label,n])=>number.format(n)+' '+label).join(' · ')}</span><a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">Lihat unggahan ↗</a></footer></article>`).join('')}</div>
   ${r?.nextCursor?`<button type="button" class="button" data-feed-more ${feed.pending?'disabled':''}>Muat unggahan berikutnya</button>`:''}
   ${db.demo?'':`<button class="button" data-feed-refresh ${feed.pending?'disabled':''}>${feed.pending?'Memuat unggahan…':'Perbarui feed'}</button>`}`;
 }
@@ -527,7 +582,7 @@ function drawFeed(){
   if(!slot || !db)return;
   const anchor=[...slot.querySelectorAll('.stream-post')].find(el=>el.getBoundingClientRect().bottom>70);
   const offset=anchor?.getBoundingClientRect().top;
-  slot.innerHTML=feedStream();
+  updateStream(slot,feedStream());
   document.querySelector('#feed-new').innerHTML=feed.queued.size?`<button class="button primary" data-feed-new>Tampilkan ${feed.queued.size} unggahan baru</button>`:'';
   if(anchor && window.scrollY>100){
     const node=[...slot.querySelectorAll('.stream-post')].find(el=>el.dataset.permalink===anchor.dataset.permalink);
@@ -547,7 +602,7 @@ async function startFeed(force=false,more=false){
     if(old){
       const posts=new Map(old.rows.map(post=>[post.url,post]));
       for(const post of result.rows){
-        if(!more && !posts.has(post.url) && window.scrollY>100)feed.queued.set(post.url,post);
+        if(!more && !posts.has(post.url) && (window.scrollY>100||document.querySelector('.media-rail')?.scrollTop>30))feed.queued.set(post.url,post);
         else{posts.set(post.url,post);feed.queued.delete(post.url);}
       }
       result.rows=[...posts.values()];
@@ -566,6 +621,12 @@ async function startFeed(force=false,more=false){
     if(gen===feed.generation){feed.pending=false;feed.checked=Date.now();drawFeed();}
   }
 }
+document.addEventListener('scroll',event=>{
+  const rail=event.target;
+  if(rail instanceof Element && rail.matches('#feed-stream .media-rail')){
+    if(rail.scrollTop+rail.clientHeight>=rail.scrollHeight-64 && feed.result?.nextCursor && !feed.pending && !feed.message)startFeed(true,true);
+  }
+},{capture:true,passive:true});
 window.addEventListener('scroll',()=>{
   const more=document.querySelector('[data-feed-more]');
   if(more && !feed.message && !feed.pending && more.getBoundingClientRect().top<=innerHeight+100)startFeed(true,true);
@@ -599,6 +660,8 @@ function configHelp() {
   const list=c && !c.unknown?[
     ['TikTok · pencarian',c.tiktokSearch,'TIKAPI_KEY'],
     ['TikTok · akun brand',c.tiktokTracking,'TIKTOK_ACCESS_TOKEN'],
+    ['Threads · pencarian',c.threads,'THREADS_ACCESS_TOKEN'],
+    ['X · pencarian terbaru',c.x,'X_BEARER_TOKEN'],
     ['Instagram · akun profesional',c.instagram,'META_ACCESS_TOKEN + INSTAGRAM_BUSINESS_ID']
   ].map(([name,ready,keys])=>`<li><strong>${name}</strong> · ${ready?'Kredensial tersedia':'Perlu konfigurasi'}<br><code>${keys}</code></li>`).join(''):'';
   return `<details class="connection-help"><summary>Koneksi platform</summary><ul>${list}</ul><p>Admin menyimpan kredensial di Environment Variables server. TikAPI adalah penyedia pencarian pihak ketiga. Metrik unggahan brand menggunakan TikTok Display API dan Meta Graph API.</p></details>`;
@@ -610,8 +673,7 @@ function nativeSearch() {
   const handle=comp && brand?.[s.platform];
   const keyword=comp?(brand?.name||'')+' koper':s.keyword.trim();
   if(!keyword.trim() && !handle)return '';
-  const url=['PeerTube','TikTok via Bluesky'].includes(s.platform)?sourceLink({platform:s.platform,keyword,mode:'keyword'}):s.platform==='TikTok'?(handle?'https://www.tiktok.com/@'+encodeURIComponent(handle):'https://www.tiktok.com/search?q='+encodeURIComponent(keyword)):
-    (handle?'https://www.instagram.com/'+encodeURIComponent(handle)+'/':'https://www.instagram.com/explore/tags/'+encodeURIComponent(keyword.replace(/[#\s]+/g,''))+'/');
+  const url=sourceLink({platform:s.platform,keyword:handle||keyword,mode:handle?'account':'keyword'});
   return `<a class="text-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Buka ${handle?'profil':'pencarian'} di ${s.platform} ${icon('right')}</a>`;
 }
 function utmBuilder(open=false){
@@ -638,16 +700,16 @@ function socialResults() {
     ${s.error?'<p class="feed-notice" role="status">'+esc(s.error)+'</p>':''}
     <div class="sort-tools"><label>Urutkan <select id="social-sort" aria-label="Urutkan hasil"><option value="average">Rata-rata per jam sejak terbit</option><option value="recent" ${movement?'':'disabled'} ${movement && s.sort==='recent'?'selected':''}>Kenaikan sejak pembaruan terakhir</option></select></label></div>
     <p class="social-caption">${movement?'Selisih pada kartu membandingkan dua pembaruan dari sumber yang sama.':'Kenaikan terbaru tersedia setelah dua pembaruan untuk unggahan yang sama.'} Rata-rata ${basis} memakai pembagi minimal satu jam.</p>
-    ${nativeSearch()}<div class="post-grid">${display.map(({v,index})=>{
+    ${nativeSearch()}<div class="post-grid media-rail" tabindex="0" aria-label="Geser hasil riset">${display.map(({v,index})=>{
       const brief=db.research.find(r=>r.source===v.url);
       const author=v.author?'@'+v.author:result.platform;
       const details=[['Tayangan',v.views],['Suka',v.likes],['Komentar',v.comments]].filter(([,n])=>n!=null);
-      return `<article class="post-card"><a class="post-cover" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka unggahan ${esc(author)}">
+      const player=inlinePlayer(v,result.platform);
+      return `<article class="post-card">${player||`<a class="post-cover" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka unggahan ${esc(author)}">
         <span class="cover-caption">${esc(v.title)}</span>${v.image?`<img src="${esc(v.image)}" loading="lazy" alt="" referrerpolicy="no-referrer">`:''}
-        <span class="post-source">${esc(result.platform)}</span></a><div class="post-body"><strong>${esc(author)}</strong><small>${completedDate(v.publishedAt)}</small>
-        ${v.image?`<p>${esc(v.title)}</p>`: ''}<div class="post-stats">${details.map(([label,n])=>`<span title="${esc(label)}"><b>${compactMetrics.format(n)}</b> ${label}</span>`).join('')}</div>
+        <span class="post-source">${esc(result.platform)}</span></a>`}<div class="post-body"><strong>${esc(author)}</strong><small>${completedDate(v.publishedAt)}</small>
+        ${v.image||player?`<p>${esc(v.title)}</p>`: ''}<div class="post-stats">${details.map(([label,n])=>`<span title="${esc(label)}"><b>${compactMetrics.format(n)}</b> ${label}</span>`).join('')}</div>
         <div class="post-rate">${v.rate==null?'Laju belum tersedia':number.format(Math.round(v.rate*10)/10)+' '+basis+'/jam'}${v.gain==null?'':`<small>${v.gain>0?'+':''}${number.format(v.gain)} ${basis} dalam ${v.minutes} menit</small>`}</div>
-        ${playerUrl(v.url,result.platform)?`<button type="button" class="button" data-play-url="${esc(v.url)}" data-player-platform="${esc(result.platform)}">Putar video</button>`:''}
         ${brief?action('research',brief.id,'Lihat catatan'):editable()?`<button class="button" data-save-post="${index}">Simpan ke riset</button>`:''}</div></article>`;
     }).join('')}</div>${s.pageTrail.length?'<button class="button" data-prev-page>Halaman sebelumnya</button>':''}${result.nextCursor?'<button class="button" data-next-page>Halaman berikutnya</button>':''}${result.rows.length?'':`<div class="empty"><p>${result.sourceCount===0?'Platform mengembalikan daftar kosong untuk pencarian ini.':result.offTopic && !result.usableCount?'Hasil yang ditemukan belum menunjukkan konteks koper perjalanan.':result.usableCount===0?'Platform mengirim hasil, tetapi tautan atau waktu terbitnya belum dapat divalidasi.':number.format(result.usableCount)+' hasil dengan tanggal terbit yang valid berada di luar periode pilihan.'}</p>${result.days && result.usableCount?'<button type="button" class="button" data-all-dates>Lihat hasil semua tanggal</button>':''}</div>`}`;
 }
@@ -658,7 +720,7 @@ function socialDiscovery() {
   const rail=competitor?`<aside class="panel brand-rail"><h2>Daftar brand</h2><div class="brand-strip" role="group" aria-label="Daftar kompetitor">${db.competitors.map(b=>`<button type="button" data-brand="${esc(b.id)}" aria-pressed="${b.id===brand?.id}"><span class="rail-letter" aria-hidden="true">${esc(b.name.slice(0,1))}</span><span>${esc(b.name)}</span></button>`).join('')}</div>${assignable()?'<button type="button" class="button manage-brands" data-brand-manage>Kelola brand</button>':''}</aside>`:'';
   return `<div class="${competitor?'competitor-layout':'discovery-layout'}">${rail}<section class="panel social-panel">${competitor?`<div class="brand-profile"><div class="brand-initial">${esc(brand?.name.slice(0,1))}</div><div><h2>${esc(brand?.name)}</h2><p>${handle?'@'+esc(handle)+' · Feed akun publik':'Penyebutan brand · Handle '+esc(socialView.platform)+' belum diisi'}</p></div></div>`:
       '<div class="panel-head"><div><h2>Cari tren sosial</h2><p>Bandingkan unggahan berdasarkan waktu terbit dan interaksi publik.</p></div></div>'}
-      <form id="social-search" class="social-controls"><label class="form-field"><span>Platform</span><select id="social-platform" aria-label="Platform pencarian">${options(['PeerTube','TikTok via Bluesky','TikTok','Instagram'],socialView.platform)}</select></label>
+      <form id="social-search" class="social-controls"><label class="form-field"><span>Platform</span><select id="social-platform" aria-label="Platform pencarian">${options(['PeerTube','TikTok via Bluesky','TikTok','Instagram','Threads','X'],socialView.platform)}</select></label>
       ${competitor?'':`<label class="form-field social-query"><span>${socialView.platform==='Instagram'?'Hashtag':'Kata kunci'}</span><input name="keyword" required maxlength="80" placeholder="${socialView.platform==='Instagram'?'Mis. tipskoper':'Mis. packing koper kabin'}" value="${esc(socialView.keyword)}"></label>`}
       <label class="form-field"><span>Periode unggahan</span><select id="social-days" aria-label="Periode unggahan">${options([[1,'24 jam'],[7,'7 hari'],[30,'30 hari'],[0,'Semua tanggal']].map(([n,l])=>[String(n),l]),String(socialView.days))}</select></label>
       <button class="button primary">${competitor?'Tampilkan feed':'Cari unggahan'}</button></form>
@@ -670,7 +732,7 @@ function socialDiscovery() {
 async function runSocial(input) {
   const gen=++socialView.generation;
   socialView.request=input; socialView.pending=true; socialView.error='';
-  const draw=()=>{const el=document.querySelector('#social-results');if(el && gen===socialView.generation)el.innerHTML=socialResults();};
+  const draw=()=>{const el=document.querySelector('#social-results');if(el && gen===socialView.generation)updateStream(el,socialResults());};
   draw();
   try {
     const result=await api('/api/social/search','POST',input);

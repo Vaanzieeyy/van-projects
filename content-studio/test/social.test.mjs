@@ -63,3 +63,16 @@ test('Instagram membutuhkan pemilik yang sesuai dan menjaga null untuk insight y
   const snap=await s.snapshot('Instagram','123456789');
   assert.equal(snap.views,1200);assert.equal(snap.comments,0);assert.equal(snap.saves,null);
 });
+test('Threads exposes token presence and validates playable media hosts',async()=>{
+  const env={THREADS_ACCESS_TOKEN:'private-test-value'};
+  const service=socialService({env,now:current,request:async(url,options)=>{
+    assert.equal(url.hostname,'graph.threads.net');
+    assert.match(url.searchParams.get('fields'),/media_url/);
+    assert.equal(options.headers.Authorization,'Bearer '+env.THREADS_ACCESS_TOKEN);
+    return Response.json({data:['https://cdn.fbcdn.net/a.mp4','https://example.net/b.mp4'].map((media_url,i)=>({text:'koper kabin',media_type:'VIDEO',media_url,timestamp:new Date(now-3600000).toISOString(),permalink:'https://www.threads.com/@test/post/'+i}))});
+  }});
+  assert.equal(service.dashboard().threads,true);
+  assert.ok(!JSON.stringify(service.dashboard()).includes(env.THREADS_ACCESS_TOKEN));
+  const {rows}=await service.search({platform:'Threads',keyword:'koper'});
+  assert.deepEqual(rows.map(r=>r.video),['https://cdn.fbcdn.net/a.mp4','']);
+});

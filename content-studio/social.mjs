@@ -26,6 +26,7 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
   const metaToken=env.META_ACCESS_TOKEN;
   const dashboard=()=>({
     tiktokSearch:Boolean(env.TIKAPI_KEY),tiktokTracking:Boolean(env.TIKTOK_ACCESS_TOKEN),
+    threads:Boolean(env.THREADS_ACCESS_TOKEN),x:Boolean(env.X_BEARER_TOKEN),
     instagram:Boolean(metaToken && validId(igId))
   });
   async function remote(url,options={}) {
@@ -105,24 +106,32 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
         if(platform==='X'){
           if(!env.X_BEARER_TOKEN)throw fail('Hubungkan X_BEARER_TOKEN dengan akses recent search di X.',503);
           const url=new URL('https://api.x.com/2/tweets/search/recent');
-          url.search=new URLSearchParams({query:keyword,sort_order:'recency',max_results:'50','tweet.fields':'created_at,public_metrics,author_id',expansions:'author_id','user.fields':'username',...(cursor?{next_token:cursor}:{})});
+          url.search=new URLSearchParams({query:keyword,sort_order:'recency',max_results:'50','tweet.fields':'created_at,public_metrics,author_id,attachments',expansions:'author_id,attachments.media_keys','media.fields':'type,variants','user.fields':'username',...(cursor?{next_token:cursor}:{})});
           const result=await remote(url,{headers:{Authorization:'Bearer '+env.X_BEARER_TOKEN}});
           if(!Array.isArray(result.data) && result.meta?.result_count!==0)throw fail('Format hasil X tidak dikenali.',502);
           const users=new Map((result.includes?.users??[]).map(u=>[u.id,u.username]));
+          const media=new Map((result.includes?.media??[]).map(m=>[m.media_key,m]));
+          function xVideo(post){
+            for(const id of post.attachments?.media_keys??[]){
+              const variants=media.get(id)?.variants??[];
+              for(const v of variants)if(v.content_type==='video/mp4' && link(v.url,['video.twimg.com']))return v.url;
+            }
+            return '';
+          }
           return {next:result.meta?.next_token,items:(result.data??[]).map(v=>({
-            title:text(v.text),author:text(users.get(v.author_id)),url:validId(v.id)?'https://x.com/i/web/status/'+v.id:'',image:'',
+            video:xVideo(v),title:text(v.text),author:text(users.get(v.author_id)),url:validId(v.id)?'https://x.com/i/web/status/'+v.id:'',image:'',
             date:Date.parse(v.created_at),views:count(v.public_metrics?.impression_count),likes:count(v.public_metrics?.like_count),comments:count(v.public_metrics?.reply_count)
           }))};
         }
         if(platform==='Threads'){
           if(!env.THREADS_ACCESS_TOKEN)throw fail('Hubungkan THREADS_ACCESS_TOKEN dengan izin threads_keyword_search.',503);
           const url=new URL('https://graph.threads.net/v1.0/keyword_search');
-          url.search=new URLSearchParams({q:keyword,search_type:'RECENT',fields:'id,text,username,permalink,timestamp',...(cursor?{after:cursor}:{})});
+          url.search=new URLSearchParams({q:keyword,search_type:'RECENT',fields:'id,text,username,permalink,timestamp,media_type,media_url',...(cursor?{after:cursor}:{})});
           const result=await remote(url,{headers:{Authorization:'Bearer '+env.THREADS_ACCESS_TOKEN}});
           if(!Array.isArray(result.data))throw fail('Format hasil Threads tidak dikenali.',502);
           return {next:result.paging?.next?result.paging.cursors?.after:null,items:result.data.map(v=>({
             title:text(v.text)||'Unggahan Threads',author:text(v.username),url:link(v.permalink,['threads.net','www.threads.net','threads.com','www.threads.com']),
-            date:Date.parse(v.timestamp),image:'',views:null,likes:null,comments:null
+            date:Date.parse(v.timestamp),video:v.media_type==='VIDEO'?imageUrl(v.media_url):'',image:v.media_type==='IMAGE'?imageUrl(v.media_url):'',views:null,likes:null,comments:null
           }))};
         }
 
@@ -143,7 +152,7 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
             records=response.data;
           }
           if (!Array.isArray(records)) throw fail('Format hasil Instagram tidak dikenali.',502);
-          return {next:paging?.next?paging.cursors?.after:null,items:records.map(v=>({title:text(v.caption)||'#'+tag,author:mode==='account'?keyword:'',image:imageUrl(v.media_type==='VIDEO'?v.thumbnail_url:v.media_url),url:link(v.permalink,['www.instagram.com','instagram.com']),date:Date.parse(v.timestamp),likes:count(v.like_count),comments:count(v.comments_count),views:null}))};
+          return {next:paging?.next?paging.cursors?.after:null,items:records.map(v=>({title:text(v.caption)||'#'+tag,author:mode==='account'?keyword:'',video:v.media_type==='VIDEO'?imageUrl(v.media_url):'',image:imageUrl(v.media_type==='VIDEO'?v.thumbnail_url:v.media_url),url:link(v.permalink,['www.instagram.com','instagram.com']),date:Date.parse(v.timestamp),likes:count(v.like_count),comments:count(v.comments_count),views:null}))};
         }
         if (!env.TIKAPI_KEY) throw fail('Hubungkan TIKAPI_KEY untuk mencari video TikTok di dalam Marketingku.',503);
         const tikapi=(path,params)=>remote('https://api.tikapi.io/public/'+path+'?'+new URLSearchParams(params),{headers:{'X-API-KEY':env.TIKAPI_KEY}});
