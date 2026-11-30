@@ -253,3 +253,5 @@ tbody tr:focus-within,tbody tr:hover{background:#f3f7ff}
 .hermes-settings{margin:12px 0;font-size:13px}.hermes-settings summary{cursor:pointer;color:#224e91}.hermes-settings p{margin:7px 0}
 #highlight-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}#highlight-form label:has(input[type=file]){padding:14px;background:#f5f7fb;border:1px solid var(--line);border-radius:10px}#highlight-form input[type=file]{width:100%;font-size:12px}#highlight-form [hidden]{display:none}
 @media(max-width:550px){.chat-launch{bottom:66px;right:12px}#chat-float{bottom:60px;right:8px;max-height:75dvh}#highlight-form{grid-template-columns:1fr}}
+.title-logo{width:28px;height:28px;flex:none;border-radius:6px}
+@media(max-width:550px){.title-logo{width:22px;height:22px}}
