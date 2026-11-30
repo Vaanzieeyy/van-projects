@@ -9,7 +9,7 @@ export async function answerShayla(payload,workspace,{env=process.env,request=fe
   const prompt=turns.at(-1).content.trim();
   const local=answerWorkspace(prompt,workspace,now);
   if(local)return {text:local,source:'Ruang kerja'};
-  if(!env.SHAYLA_BASE_URL)return {text:'Mode lokal aktif. Saya bisa menjawab soal tugas, jadwal konten, dan cara memakai tools marketing. Chat bebas tersedia setelah admin menghubungkan model Hermes.',source:'Bantuan lokal'};
+  if(payload.localOnly || !env.SHAYLA_BASE_URL)return {text:'Mode lokal aktif. Saya bisa menjawab soal tugas, jadwal konten, dan cara memakai tools marketing. Untuk chat bebas, pilih Hermes di perangkat lalu Aktifkan Hermes 3.',source:'Bantuan lokal'};
   const base=new URL(env.SHAYLA_BASE_URL);
   if(base.protocol!=='https:' && !(base.protocol==='http:' && ['localhost','127.0.0.1','[::1]'].includes(base.hostname)))throw fail('Periksa alamat layanan Shayla di server.',503);
   const headers={'Content-Type':'application/json'};

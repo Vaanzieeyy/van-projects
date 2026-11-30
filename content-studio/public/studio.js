@@ -219,8 +219,8 @@ setInterval(tickClock,1000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tickClock(true);});
 function marketingDesk(){
   return heading('Tools marketing','Siapkan materi kampanye, beri penanda pada tautan, dan hitung hasil iklan.')+
-  `<section class="panel desk-tool"><h2>Editor highlight otomatis</h2><p>Pilih satu video produk. Editor memilih adegan dengan tampilan berbeda dan menyusunnya sesuai urutan asli. Buka tab ini selama ekspor.</p>
-  <form id="highlight-form"><label class="form-field">Video sumber<input name="clip" type="file" accept="video/*" required></label><label class="form-field">Durasi maksimal<select name="duration"><option value="15">15 detik</option><option value="30">30 detik</option></select></label>
+  `<section class="panel desk-tool"><h2>Studio video</h2><p>Susun highlight dari video mentah. Tambahkan referensi untuk mengikuti ritme potongan dan rasio layarnya. Gambar dipotong dari tengah dan audio berasal dari video mentah.</p>
+  <form id="highlight-form"><label class="form-field">Video mentah<input name="clip" type="file" accept="video/*" required></label><label class="form-field">Referensi (opsional)<input name="reference" type="file" accept="video/*"></label><label class="form-field">Durasi maksimal<select name="duration"><option value="15">15 detik</option><option value="30">30 detik</option></select></label>
   <button class="button primary">Buat highlight</button><button type="button" class="button" data-cancel-video hidden>Batalkan</button></form>
   <p id="video-progress" role="status"></p><div id="video-output"></div></section>
   ${utmBuilder()}
@@ -235,7 +235,7 @@ async function runHighlight(form){
   button.disabled=true;cancel.hidden=false;out.replaceChildren();
   if(downloadUrl){URL.revokeObjectURL(downloadUrl);downloadUrl=null;}
   try{
-    const {blob,cuts,ext}=await createHighlight(values.get('clip'),Number(values.get('duration')),msg=>progress.textContent=msg,job.signal);
+    const {blob,cuts,ext}=await createHighlight(values.get('clip'),Number(values.get('duration')),msg=>progress.textContent=msg,job.signal,values.get('reference'));
     if(!form.isConnected)return;
     downloadUrl=URL.createObjectURL(blob);
     progress.textContent=cuts+' potongan siap ditinjau.';
@@ -251,14 +251,45 @@ let shaylaTurns=[],shaylaBusy=false,shaylaEpoch=0;
 function chatMessages(){
   return shaylaTurns.map(t=>`<article class="chat-turn ${t.role}"><strong>${t.role==='user'?'Anda':'Shayla · '+esc(t.source)}</strong><p>${esc(t.content)}</p></article>`).join('')+(shaylaBusy?'<p role="status">Shayla sedang menjawab…</p>':'');
 }
+let hermesEngine,hermesLoading=false,hermesMessage='',hermesSession=0;
+async function enableHermes(){
+  if(hermesEngine||hermesLoading)return;
+  const session=hermesSession;
+  hermesLoading=true;
+  try{
+    if(!navigator.gpu || !await navigator.gpu.requestAdapter())throw Error('Perangkat ini belum menyediakan WebGPU. Gunakan browser dengan akselerasi GPU atau gateway tim.');
+    const {CreateMLCEngine}=await import('https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.82/lib/index.js');
+    const engine=await CreateMLCEngine('Hermes-3-Llama-3.2-3B-q4f32_1-MLC',{initProgressCallback:info=>{
+      if(session!==hermesSession)return;
+      hermesMessage=info.text;updateChat();
+    }},{context_window_size:2048});
+    if(session!==hermesSession){await engine.unload();return;}
+    hermesEngine=engine;hermesMessage='Hermes 3 siap di perangkat ini.';
+  }catch(error){if(session===hermesSession)hermesMessage=error.message?.includes('WebGPU')?error.message:'Hermes gagal dimuat. Periksa koneksi, ruang penyimpanan, dan memori GPU.';}
+  finally{if(session===hermesSession){hermesLoading=false;updateChat();}}
+}
+function forgetHermes(){
+  hermesSession++;hermesLoading=false;hermesMessage='';
+  const engine=hermesEngine;hermesEngine=null;
+  if(engine){engine.interruptGenerate();engine.unload().catch(()=>{});}
+}
+function chatPanel(){
+  return `<section class="panel shayla-chat"><div class="chat-actions">${['Jadwal hari ini','Tugas aktif','Tools marketing'].map(q=>`<button class="button" data-ask-shayla="${q}">${q}</button>`).join('')}<button class="button" data-clear-shayla>Percakapan baru</button></div>
+    <details class="hermes-settings"><summary>Hermes di perangkat</summary><p>Unduhan awal beberapa GB dan sekitar 3 GB memori GPU. Setelah siap, chat bebas diproses di browser.</p><button type="button" class="button" data-enable-hermes>Aktifkan Hermes 3</button><p role="status" data-hermes-status></p></details>
+    <div class="shayla-log" role="log" aria-live="polite">${chatMessages()}</div><form class="shayla-form"><label class="form-field">Pesan untuk Shayla<input name="prompt" maxlength="2400" required autocomplete="off" placeholder="Tanya Shayla…"></label><button class="button primary" ${shaylaBusy?'disabled':''}>Kirim</button></form></section>`;
+}
+
 function shaylaPage(){
-  return heading('Shayla','Cek apa yang harus dikerjakan hari ini atau tanyakan cara memakai tools marketing.')+`<section class="panel shayla-chat"><div class="chat-actions">${['Jadwal hari ini','Tugas aktif','Tools marketing'].map(q=>`<button class="button" data-ask-shayla="${q}">${q}</button>`).join('')}<button class="button" data-clear-shayla>Percakapan baru</button></div><div id="chat-log" role="log" aria-live="polite">${chatMessages()}</div>
-  <form id="shayla-form"><label class="form-field">Pesan untuk Shayla<input name="prompt" maxlength="2400" required autocomplete="off" placeholder="Tanya Shayla…"></label><button class="button primary" ${shaylaBusy?'disabled':''}>Kirim</button></form></section>`;
+  return heading('Shayla','Cek agenda tim atau diskusikan ide konten koper.')+chatPanel();
 }
 function updateChat(){
-  const log=document.querySelector('#chat-log');if(!log)return;
-  log.innerHTML=chatMessages();log.scrollTop=log.scrollHeight;
-  document.querySelector('#shayla-form button').disabled=shaylaBusy;
+  for(const panel of document.querySelectorAll('.shayla-chat')){
+    const log=panel.querySelector('.shayla-log');
+    log.innerHTML=chatMessages();log.scrollTop=log.scrollHeight;
+    panel.querySelector('.shayla-form button').disabled=shaylaBusy;
+    panel.querySelector('[data-enable-hermes]').disabled=hermesLoading||!!hermesEngine;
+    panel.querySelector('[data-hermes-status]').textContent=hermesMessage;
+  }
 }
 async function askShayla(message){
   if(!message||shaylaBusy)return;
@@ -266,15 +297,26 @@ async function askShayla(message){
   shaylaBusy=true;shaylaTurns.push({role:'user',content:message});
   shaylaTurns=shaylaTurns.slice(-50);updateChat();
   try{
-    const messages=shaylaTurns.filter(t=>t.role==='user'||t.source==='Model AI').slice(-10).map(({role,content})=>({role,content}));
-    const result=await api('/api/shayla','POST',{messages});
+    const messages=[];
+    const source=hermesEngine?'Hermes 3':'Model AI';
+    for(let i=1;i<shaylaTurns.length-1;i++){
+      const response=shaylaTurns[i],question=shaylaTurns[i-1];
+      if(response.source===source && question.role==='user')messages.push({role:'user',content:question.content},{role:'assistant',content:response.content});
+    }
+    messages.splice(0,Math.max(0,messages.length-8));messages.push({role:'user',content:message});
+    let result=await api('/api/shayla','POST',{messages:hermesEngine?messages.slice(-1):messages,localOnly:!!hermesEngine});
+    if(epoch!==shaylaEpoch)return;
+    if(hermesEngine && result.source==='Bantuan lokal'){
+      const reply=await hermesEngine.chat.completions.create({messages:[{role:'system',content:'Kamu Shayla. Jawab singkat dalam bahasa Indonesia. Kamu membantu tim pemasaran koper. Jangan mengarang data atau mengaku menjalankan tindakan.'},...messages.slice(-3).map(t=>({...t,content:t.content.slice(-700)}))],max_tokens:220});
+      result={source:'Hermes 3',text:reply.choices[0].message.content};
+    }
     if(epoch===shaylaEpoch)shaylaTurns.push({role:'assistant',content:result.text,source:result.source});
   }catch(error){
     if(epoch!==shaylaEpoch)return;
     if(error.status===401)showLogin();else shaylaTurns.push({role:'assistant',content:error.message,source:'Status layanan'});
   }finally{if(epoch===shaylaEpoch){shaylaBusy=false;updateChat();}}
 }
-function clearChat(){shaylaEpoch++;shaylaBusy=false;shaylaTurns=[];updateChat();}
+function clearChat(){hermesEngine?.interruptGenerate();shaylaEpoch++;shaylaBusy=false;shaylaTurns=[];updateChat();}
 
 function dashboard() {
   const upcoming = sorted(db.content,'date').filter(i=>i.status!=='Tayang');
@@ -832,7 +874,7 @@ function render() {
   const name=page();
   if(db?.profile) {
     const {profile,demo}=db;
-    if(render.lastUser!==profile.id){clearChat();render.lastUser=profile.id;}
+    if(render.lastUser!==profile.id){forgetHermes();clearChat();render.lastUser=profile.id;}
     document.querySelector('#identity-name').textContent=profile.displayName||profile.name;
     document.querySelector('.team-icon').innerHTML=avatar(profile);
     document.querySelector('#identity-title').textContent=profile.title;
@@ -849,6 +891,8 @@ function render() {
     return `<a href="#${key}" class="nav-link" aria-label="${value.title}" title="${value.title}" ${key===name?'aria-current="page"':''}>${icon(value.icon)}<span>${value.title}</span></a>`;
   }).join('')).join('');
   app.innerHTML=db ? ({dashboard,shayla:shaylaPage,tools:marketingDesk,pengingat:reminderPage,profil:profilePage,tracker:trackerPage,aktivitas:activityPage,feed:feedPage,riset:research,kalender:calendar,tugas:tasks,performa:performance,vip,strategi:marketing}[name])() : '<p class="empty">Data tidak dapat dimuat. Muat ulang halaman untuk mencoba lagi.</p>';
+  document.querySelector('#chat-launch').hidden=!db || name==='shayla';
+  updateChat();
   tickClock(true);
   if(db && name==='aktivitas')loadActivity();
   if(db && name==='feed') startFeed();
@@ -960,6 +1004,9 @@ async function api(path,method='GET',payload) {
   return result;
 }
 function showLogin() {
+  forgetHermes();
+  document.querySelector('#chat-float').close();
+  document.querySelector('#chat-launch').hidden=true;
   clearChat();
   clearVideoTool();
   resetFeed();
@@ -1033,8 +1080,8 @@ app.addEventListener('click',e=>{
   if(target.hasAttribute('data-tracker-refresh')){reloadTracker();return;}
   if(target.hasAttribute('data-activity-refresh')){loadActivity();return;}
   if(target.dataset.feedPlatform){feed.platform=target.dataset.feedPlatform;resetFeed();render();return;}
-  if(target.dataset.askShayla){askShayla(target.dataset.askShayla);return;}
-  if(target.hasAttribute('data-clear-shayla')){clearChat();return;}
+
+
   if(target.hasAttribute('data-cancel-video')){videoJob?.abort();return;}
   if(target.hasAttribute('data-feed-more')){startFeed(true,true);return;}
   if(target.hasAttribute('data-feed-new')){
@@ -1133,7 +1180,7 @@ app.addEventListener('input',e=>{
   if(name){filter[name]=e.target.value;document.querySelector('#calendar-results').innerHTML=calendarView(calendarItems());}
 });
 app.addEventListener('submit',async event=>{
-  if(event.target.id==='shayla-form'){event.preventDefault();const input=event.target.elements.prompt;if(!shaylaBusy && input.value.trim()){const msg=input.value.trim();input.value='';askShayla(msg);}return;}
+
   if(event.target.id==='highlight-form'){event.preventDefault();await runHighlight(event.target);return;}
   if(event.target.id==='ads-calc'){event.preventDefault();const data=new FormData(event.target),spend=Number(data.get('spend')),orders=Number(data.get('orders'));
     document.querySelector('#ads-result').textContent='ROAS '+number.format(Number((Number(data.get('revenue'))/spend).toFixed(2)))+'× · Biaya per pesanan '+(orders?'Rp'+number.format(Math.round(spend/orders)):'belum tersedia');return;}
@@ -1179,5 +1226,24 @@ const exportButton=document.querySelector('#export');
 exportButton.innerHTML=icon('download')+' Ekspor CSV';
 exportButton.addEventListener('click',exportCsv);
 window.addEventListener('hashchange',()=>{resetFeed();render();reloadTracker();window.scrollTo(0,0);});
+const floatingChat=document.querySelector('#chat-float');
+document.querySelector('#chat-launch').addEventListener('click',()=>{
+  if(!db)return;
+  document.querySelector('#chat-float-body').innerHTML=chatPanel();floatingChat.showModal();updateChat();
+  floatingChat.querySelector('[name=prompt]').focus();
+});
+document.querySelector('#chat-close').addEventListener('click',()=>floatingChat.close());
+floatingChat.addEventListener('close',()=>document.querySelector('#chat-float-body').replaceChildren());
+document.addEventListener('click',event=>{
+  const btn=event.target.closest('.shayla-chat button');if(!btn||!db)return;
+  if(btn.dataset.askShayla)askShayla(btn.dataset.askShayla);
+  if(btn.hasAttribute('data-clear-shayla'))clearChat();
+  if(btn.hasAttribute('data-enable-hermes'))enableHermes();
+});
+document.addEventListener('submit',event=>{
+  if(!event.target.matches('.shayla-form') || !db)return;
+  event.preventDefault();const input=event.target.elements.prompt;
+  if(!shaylaBusy && input.value.trim()){const msg=input.value.trim();input.value='';askShayla(msg);}
+});
 document.querySelector('#player-dialog').addEventListener('close',event=>event.target.querySelector('.player-frame').replaceChildren());
 refresh().catch(render);

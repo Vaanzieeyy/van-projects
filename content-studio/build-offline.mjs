@@ -23,7 +23,10 @@ globalThis.contentStudioLocal = async (path, method, payload, role) => {
 };
 `;
 const videoTools=await read('./public/video-tools.js','utf8');
+const appIcon='data:image/png;base64,'+(await read('./public/marketingku.png')).toString('base64');
 const html = template
+  .replaceAll('/marketingku.png',appIcon)
+  .replace('/favicon.ico',appIcon)
   .replace('<script src="/video-tools.js" defer></script>',()=>'<script>'+videoTools+'</script>')
   .replace('href="/studio.css"', 'href="data:text/css,"')
   .replace('<link rel="stylesheet" href="data:text/css,">', () =>
