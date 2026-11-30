@@ -18,6 +18,8 @@ const pages = {
   strategi:{title:'Strategi Marketing',icon:'calendar',description:'Petakan momentum, target, channel, KPI, dan tugas Reva.'},
   vip:{title:'Laporan VIP',icon:'spark',description:'Tinjau tugas selesai dan laporan performa yang dikirim oleh Reva.'},
   profil:{title:'Profil saya',icon:'dashboard'},
+  tools:{title:'Tools marketing',icon:'spark'},
+  pengingat:{title:'Pengingat',icon:'calendar'},
   tracker:{title:'Tracker konten',icon:'tasks'},
   aktivitas:{title:'Log aktivitas',icon:'bars'},
   performa:{title:'Performa',icon:'bars',description:'Catat hasil aktual per konten dari laporan platform atau website.'}
@@ -177,13 +179,81 @@ function openTracking(item) {
   };
   editor.showModal();
 }
+const clockFormat=new Intl.DateTimeFormat('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZone:'Asia/Jakarta'});
+let lastMinute=-1,videoJob,downloadUrl;
+function scheduleWarnings(now){
+  const day=new Date(now+7*3600000).toISOString().slice(0,10);
+  const rows=[];
+  for(const [group,items,done] of [['content',db.content,'Tayang'],['marketing',db.marketing,'Selesai']]){
+    for(const item of items){
+      if(item.status===done)continue;
+      const days=(Date.parse(item.date)-Date.parse(day))/86400000;
+      if(!Number.isFinite(days)||days>3)continue;
+      const late=days<0 || (days===0 && item.time && Date.parse(item.date+'T'+item.time+':00+07:00')<now);
+      rows.push({group,item,label:late?'Terlewat':days===0?'Hari ini':'H−'+days,late});
+    }
+  }
+  return rows.sort((a,b)=>a.item.date.localeCompare(b.item.date)||String(a.item.time||'').localeCompare(String(b.item.time||'')));
+}
+function reminderRows(rows){
+  return table(['Peringatan','Jadwal WIB','Jenis','Pekerjaan'],rows.map(({group,item,label,late})=>[
+    `<strong class="${late?'warn-late':'warn-soon'}">${label}</strong>`,text(item.date+' '+(item.time||'')),group==='content'?'Konten':'Kampanye',action(group,item.id,item.title)
+  ]),'Tidak ada jadwal yang terlewat atau jatuh tempo dalam tiga hari ke depan.');
+}
+function reminderPage(){
+  return heading('Pengingat jadwal','Jadwal aktif mulai H−3. Konten yang sudah tayang dan kampanye selesai keluar dari daftar.')+'<section class="panel" id="reminder-table">'+reminderRows(scheduleWarnings(Date.now()))+'</section>';
+}
+function tickClock(force=false){
+  const now=Date.now();
+  document.querySelector('#wib-clock').textContent=clockFormat.format(now)+' WIB';
+  if(!db || (!force && lastMinute===Math.floor(now/60000)))return;
+  lastMinute=Math.floor(now/60000);
+  const rows=scheduleWarnings(now),late=rows.filter(r=>r.late).length;
+  const link=document.querySelector('#deadline-count');
+  link.textContent=rows.length?`${late} terlewat · ${rows.length-late} mendekati jadwal`:'Jadwal aman';
+  link.classList.toggle('warn-late',late>0);
+  const slot=document.querySelector('#reminder-table');if(slot)slot.innerHTML=reminderRows(rows);
+}
+setInterval(tickClock,1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)tickClock(true);});
+function marketingDesk(){
+  return heading('Tools marketing','Siapkan materi kampanye, beri penanda pada tautan, dan hitung hasil iklan.')+
+  `<section class="panel desk-tool"><h2>Editor highlight otomatis</h2><p>Pilih satu video produk. Editor memilih adegan dengan tampilan berbeda dan menyusunnya sesuai urutan asli. Buka tab ini selama ekspor.</p>
+  <form id="highlight-form"><label class="form-field">Video sumber<input name="clip" type="file" accept="video/*" required></label><label class="form-field">Durasi maksimal<select name="duration"><option value="15">15 detik</option><option value="30">30 detik</option></select></label>
+  <button class="button primary">Buat highlight</button><button type="button" class="button" data-cancel-video hidden>Batalkan</button></form>
+  <p id="video-progress" role="status"></p><div id="video-output"></div></section>
+  ${utmBuilder()}
+  <section class="panel desk-tool"><h2>Kalkulator hasil iklan</h2><p>Gunakan angka dari periode dan kampanye yang sama.</p><form id="ads-calc">
+  ${[['spend','Biaya iklan (Rp)'],['revenue','Omzet dari iklan (Rp)'],['orders','Pesanan dari iklan']].map(([k,l])=>`<label class="form-field">${l}<input type="number" min="${k==='spend'?1:0}" step="1" required name="${k}"></label>`).join('')}
+  <button class="button">Hitung</button></form><output id="ads-result" aria-live="polite"></output></section>`;
+}
+async function runHighlight(form){
+  if(videoJob)return;
+  const job=videoJob=new AbortController(),values=new FormData(form);
+  const button=form.querySelector('button'),cancel=form.querySelector('[data-cancel-video]'),progress=document.querySelector('#video-progress'),out=document.querySelector('#video-output');
+  button.disabled=true;cancel.hidden=false;out.replaceChildren();
+  if(downloadUrl){URL.revokeObjectURL(downloadUrl);downloadUrl=null;}
+  try{
+    const {blob,cuts,ext}=await createHighlight(values.get('clip'),Number(values.get('duration')),msg=>progress.textContent=msg,job.signal);
+    if(!form.isConnected)return;
+    downloadUrl=URL.createObjectURL(blob);
+    progress.textContent=cuts+' potongan siap ditinjau.';
+    out.innerHTML=`<video controls playsinline src="${downloadUrl}"></video><a class="button primary" href="${downloadUrl}" download="Marketingku-highlight.${ext}">Unduh video</a>`;
+  }catch(error){progress.textContent=job.signal.aborted?'Ekspor dibatalkan.':error.message;}
+  finally{if(videoJob===job)videoJob=null;button.disabled=false;cancel.hidden=true;}
+}
+function clearVideoTool(){
+  videoJob?.abort();if(downloadUrl){URL.revokeObjectURL(downloadUrl);downloadUrl=null;}
+}
+
 function dashboard() {
   const upcoming = sorted(db.content,'date').filter(i=>i.status!=='Tayang');
   const deadlines = sorted(db.tasks,'due').filter(i=>i.status!=='Selesai');
   const analytics = projectStats();
   return heading('Dashboard Konten','Ruang kerja tim marketing Metaverse Koper.',editable()?button('Konten baru','content'):`<a class="button primary" href="#vip">${icon('spark')} Laporan VIP</a>`) +
     `<section class="workspace-banner" aria-labelledby="banner-title"><div class="banner-copy"><small>Metaverse Koper</small><h2 id="banner-title">Ruang kerja marketing</h2><p>Dari ide konten sampai hasil kampanye, semua pekerjaan tim tercatat di sini. Vanza membagi tugas dan meninjau hasilnya. Reva mengatur jadwal tayang, memperbarui progres, dan mencatat performa tiap unggahan.</p><a class="button" href="#tracker">Buka tracker konten ${icon('right')}</a></div><div class="collection-photo" role="img" aria-label="Empat koper Metaverse berwarna navy, hitam, abu-abu, dan merah muda"></div></section>
-     <nav class="workflow-links" aria-label="Alur kerja marketing">${[['feed','Riset kompetitor'],['kalender','Jadwal konten'],['tugas','Penugasan'],['tracker','Progres konten'],['performa','Evaluasi hasil']].map(([route,label])=>`<a href="#${route}">${label} ${icon('right')}</a>`).join('')}</nav>
+     <nav class="workflow-links" aria-label="Alur kerja marketing">${[['feed','Riset kompetitor'],['kalender','Jadwal konten'],['tugas','Penugasan'],['tools','Tools marketing'],['tracker','Progres konten'],['performa','Evaluasi hasil']].map(([route,label])=>`<a href="#${route}">${label} ${icon('right')}</a>`).join('')}</nav>
+     <section class="panel dashboard-tool"><div><h2>Tools marketing</h2><p>Edit highlight video produk, buat tautan UTM, dan hitung ROAS serta biaya per pesanan.</p></div><a class="button" href="#tools">Buka tools</a></section>
      ${recommendationPanel()}<section class="stats" aria-label="Ringkasan">
        ${stat('Rencana konten',number.format(db.content.length),'Seluruh konten terdaftar','calendar')}
        ${stat('Dalam produksi',number.format(db.content.filter(i=>['Produksi','Review'].includes(i.status)).length),'Produksi dan review','spark','violet')}
@@ -490,7 +560,7 @@ function socialResults() {
         <div class="post-rate">${v.rate==null?'Laju belum tersedia':number.format(Math.round(v.rate*10)/10)+' '+basis+'/jam'}${v.gain==null?'':`<small>${v.gain>0?'+':''}${number.format(v.gain)} ${basis} dalam ${v.minutes} menit</small>`}</div>
         ${playerUrl(v.url,result.platform)?`<button type="button" class="button" data-play-url="${esc(v.url)}" data-player-platform="${esc(result.platform)}">Putar video</button>`:''}
         ${brief?action('research',brief.id,'Lihat catatan'):editable()?`<button class="button" data-save-post="${index}">Simpan ke riset</button>`:''}</div></article>`;
-    }).join('')}</div>${s.pageTrail.length?'<button class="button" data-prev-page>Halaman sebelumnya</button>':''}${result.nextCursor?'<button class="button" data-next-page>Halaman berikutnya</button>':''}${result.rows.length?'':`<div class="empty"><p>${result.sourceCount===0?'Platform mengembalikan daftar kosong untuk pencarian ini.':result.usableCount===0?'Platform mengirim hasil, tetapi tautan atau waktu terbitnya belum dapat divalidasi.':number.format(result.usableCount)+' hasil dengan tanggal terbit yang valid berada di luar periode pilihan.'}</p>${result.days && result.usableCount?'<button type="button" class="button" data-all-dates>Lihat hasil semua tanggal</button>':''}</div>`}`;
+    }).join('')}</div>${s.pageTrail.length?'<button class="button" data-prev-page>Halaman sebelumnya</button>':''}${result.nextCursor?'<button class="button" data-next-page>Halaman berikutnya</button>':''}${result.rows.length?'':`<div class="empty"><p>${result.sourceCount===0?'Platform mengembalikan daftar kosong untuk pencarian ini.':result.offTopic && !result.usableCount?'Hasil yang ditemukan belum menunjukkan konteks koper perjalanan.':result.usableCount===0?'Platform mengirim hasil, tetapi tautan atau waktu terbitnya belum dapat divalidasi.':number.format(result.usableCount)+' hasil dengan tanggal terbit yang valid berada di luar periode pilihan.'}</p>${result.days && result.usableCount?'<button type="button" class="button" data-all-dates>Lihat hasil semua tanggal</button>':''}</div>`}`;
 }
 function socialDiscovery() {
   const competitor=researchTab==='competitor';
@@ -728,6 +798,7 @@ async function uploadPhoto(file){
 }
 
 function render() {
+  clearVideoTool();
   const name=page();
   if(db?.profile) {
     const {profile,demo}=db;
@@ -741,12 +812,13 @@ function render() {
     logoutButton.hidden=demo;
   }
   document.querySelector('#crumb').textContent=pages[name].title;
-  const sections=[['Ruang kerja',['dashboard','feed','riset','kalender','tugas','tracker']],['Analisis',['performa','strategi','vip']],['Akun',['aktivitas','profil']]];
+  const sections=[['Ruang kerja',['dashboard','feed','riset','kalender','tugas','tracker','tools','pengingat']],['Analisis',['performa','strategi','vip']],['Akun',['aktivitas','profil']]];
   document.querySelector('#nav').innerHTML=sections.map(([title,keys])=>`<p class="nav-label">${title}</p>`+keys.filter(key=>!privatePage(key)||assignable()).map(key=>{
     const value=pages[key];
     return `<a href="#${key}" class="nav-link" aria-label="${value.title}" title="${value.title}" ${key===name?'aria-current="page"':''}>${icon(value.icon)}<span>${value.title}</span></a>`;
   }).join('')).join('');
-  app.innerHTML=db ? ({dashboard,profil:profilePage,tracker:trackerPage,aktivitas:activityPage,feed:feedPage,riset:research,kalender:calendar,tugas:tasks,performa:performance,vip,strategi:marketing}[name])() : '<p class="empty">Data tidak dapat dimuat. Muat ulang halaman untuk mencoba lagi.</p>';
+  app.innerHTML=db ? ({dashboard,tools:marketingDesk,pengingat:reminderPage,profil:profilePage,tracker:trackerPage,aktivitas:activityPage,feed:feedPage,riset:research,kalender:calendar,tugas:tasks,performa:performance,vip,strategi:marketing}[name])() : '<p class="empty">Data tidak dapat dimuat. Muat ulang halaman untuk mencoba lagi.</p>';
+  tickClock(true);
   if(db && name==='aktivitas')loadActivity();
   if(db && name==='feed') startFeed();
   if(socialPage() && !db.demo && !platformConfig && !loadingConfig) readPlatformConfig();
@@ -857,6 +929,7 @@ async function api(path,method='GET',payload) {
   return result;
 }
 function showLogin() {
+  clearVideoTool();
   resetFeed();
   resetSocial();
   db=undefined;
@@ -928,6 +1001,7 @@ app.addEventListener('click',e=>{
   if(target.hasAttribute('data-tracker-refresh')){reloadTracker();return;}
   if(target.hasAttribute('data-activity-refresh')){loadActivity();return;}
   if(target.dataset.feedPlatform){feed.platform=target.dataset.feedPlatform;resetFeed();render();return;}
+  if(target.hasAttribute('data-cancel-video')){videoJob?.abort();return;}
   if(target.hasAttribute('data-feed-more')){startFeed(true,true);return;}
   if(target.hasAttribute('data-feed-new')){
     feed.result.rows.push(...feed.queued.values());feed.queued.clear();drawFeed();document.querySelector('.direct-feed').scrollIntoView();return;
@@ -1025,6 +1099,9 @@ app.addEventListener('input',e=>{
   if(name){filter[name]=e.target.value;document.querySelector('#calendar-results').innerHTML=calendarView(calendarItems());}
 });
 app.addEventListener('submit',async event=>{
+  if(event.target.id==='highlight-form'){event.preventDefault();await runHighlight(event.target);return;}
+  if(event.target.id==='ads-calc'){event.preventDefault();const data=new FormData(event.target),spend=Number(data.get('spend')),orders=Number(data.get('orders'));
+    document.querySelector('#ads-result').textContent='ROAS '+number.format(Number((Number(data.get('revenue'))/spend).toFixed(2)))+'× · Biaya per pesanan '+(orders?'Rp'+number.format(Math.round(spend/orders)):'belum tersedia');return;}
   if(event.target.id==='feed-keyword'){event.preventDefault();const keyword=new FormData(event.target).get('keyword').trim();if(!keyword)return;feed.topic=keyword;feed.brand='';resetFeed();render();return;}
   if(event.target.id==='feed-paste'){event.preventDefault();const src=playerUrl(new FormData(event.target).get('url'),'TikTok');if(src)playVideo(src);else notify('Gunakan tautan lengkap TikTok dengan /@akun/video/ID.');return;}
   if(event.target.id==='profile-name'){event.preventDefault();await saveProfile({action:'request',displayName:new FormData(event.target).get('displayName')});return;}

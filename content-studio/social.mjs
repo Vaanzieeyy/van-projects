@@ -14,6 +14,12 @@ function imageUrl(raw) {
   return url?.protocol==='https:' && /(?:^|\.)(?:fbcdn\.net|cdninstagram\.com|tiktokcdn(?:-us|-eu)?\.com|tiktokv\.com|tiktokcdn-in\.com|tiktokcdnrow\.com)$/.test(url.hostname) ? url.href : '';
 }
 
+// Bare "koper" is ambiguous (including Koper, Slovenia). Require luggage context.
+export function luggageMatch(value){
+  const title=String(value??'').normalize('NFKC').toLowerCase();
+  if(/\b(luggage|suitcases?|carry[ -]?on|bagasi|valise)\b/.test(title))return true;
+  return /koper/.test(title) && /kabin|packing|mudik|liburan|perjalanan|roda|resleting|ritsleting|expandable|hardcase|softcase|travel|bandara|inci|inch|ukuran|tsa lock/.test(title);
+}
 export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
   const version=env.META_GRAPH_VERSION || 'v23.0';
   const igId=env.INSTAGRAM_BUSINESS_ID;
@@ -169,12 +175,13 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
     let raw;
     try {raw=await entry.promise;} catch(error){if(memo.get(key)===entry)memo.delete(key);throw error;}
     const usable=raw.items.filter(v=>v.url && Number.isFinite(v.date) && v.date>0 && v.date<=entry.time);
-    const list=days===0?usable:usable.filter(v=>v.date>=entry.time-days*24*hour);
+    const scoped=mode==='keyword' && /\bkoper/i.test(keyword)?usable.filter(v=>luggageMatch(v.title)):usable;
+    const list=days===0?scoped:scoped.filter(v=>v.date>=entry.time-days*24*hour);
     const rows=[...new Map(list.map(v=>[v.url,v])).values()].map(v=>{
       const n=['TikTok','PeerTube'].includes(platform)?v.views:v.comments;
       return {...v,publishedAt:new Date(v.date).toISOString(),rate:n===null?null:n/Math.max(1,(entry.time-v.date)/hour)};
     }).sort((a,b)=>(b.rate??-1)-(a.rate??-1) || b.date-a.date);
-    return {platform,mode,keyword:mode==='account'?'@'+keyword:platform==='Instagram'?'#'+tag:keyword,days,rows,nextCursor:raw.next && raw.next!==cursor?raw.next:null,sourceCount:raw.items.length,usableCount:usable.length,fetchedAt:new Date(entry.time).toISOString()};
+    return {platform,mode,keyword:mode==='account'?'@'+keyword:platform==='Instagram'?'#'+tag:keyword,days,rows,nextCursor:raw.next && raw.next!==cursor?raw.next:null,sourceCount:raw.items.length,offTopic:usable.length-scoped.length,usableCount:scoped.length,fetchedAt:new Date(entry.time).toISOString()};
   }
   async function uploads(platform) {
     if(platform==='TikTok') {

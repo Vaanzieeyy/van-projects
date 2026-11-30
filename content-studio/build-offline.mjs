@@ -19,7 +19,9 @@ globalThis.contentStudioLocal = async (path, method, payload, role) => {
   return item;
 };
 `;
+const videoTools=await read('./public/video-tools.js','utf8');
 const html = template
+  .replace('<script src="/video-tools.js" defer></script>',()=>'<script>'+videoTools+'</script>')
   .replace('href="/studio.css"', 'href="data:text/css,"')
   .replace('<link rel="stylesheet" href="data:text/css,">', () =>
     '<style>'+css.replaceAll('/koleksi-koper.webp','data:image/webp;base64,'+collection.toString('base64')).replace(/^@import[^\n]+\n/,'').replaceAll('/hero.webp','data:image/webp;base64,'+hero.toString('base64'))+'</style>')

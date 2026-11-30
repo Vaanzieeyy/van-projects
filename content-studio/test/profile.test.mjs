@@ -18,7 +18,7 @@ test('nama tampilan melalui persetujuan, login dan PIC stabil',()=>{
 test('semua tanggal, hasil ke-26 dan kursor lanjutan tersedia',async()=>{
   const service=socialService({env:{TIKAPI_KEY:'test'},request:async url=>{
     const offset=Number(new URL(url).searchParams.get('cursor')||0);
-    return Response.json({itemList:Array.from({length:30},(_,i)=>({id:String(100000+i+offset),author:{uniqueId:'brand'},createTime:1500000000})),hasMore:!offset,cursor:'30'});
+    return Response.json({itemList:Array.from({length:30},(_,i)=>({id:String(100000+i+offset),desc:'koper kabin',author:{uniqueId:'brand'},createTime:1500000000})),hasMore:!offset,cursor:'30'});
   }});
   const query={platform:'TikTok',keyword:'koper'};
   const a=await service.search(query);assert.equal(a.rows.length,30);

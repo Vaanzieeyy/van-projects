@@ -4,7 +4,7 @@ import {socialService,recordSnapshot} from '../social.mjs';
 import {applyChange,workspaceState,profiles} from '../state.mjs';
 const now=Date.parse('2026-11-28T03:00:00Z');
 const current=()=>now;
-const make=(id,h,views)=>({id,desc:'koper '+id,author:{uniqueId:'brand'},createTime:(now-h*3600000)/1000,stats:{playCount:views,commentCount:0}});
+const make=(id,h,views)=>({id,desc:'koper kabin '+id,author:{uniqueId:'brand'},createTime:(now-h*3600000)/1000,stats:{playCount:views,commentCount:0}});
 test('keyword, periode dan kecepatan TikTok memakai hasil provider dan cache',async()=>{
   let calls=0;
   const service=socialService({env:{TIKAPI_KEY:'unit-test'},now:current,request:async(url,opts)=>{
@@ -22,7 +22,7 @@ test('akun Instagram dan hashtag menggunakan jalur terpisah',async()=>{
   const calls=[];
   const service=socialService({env:{INSTAGRAM_BUSINESS_ID:'12345',META_ACCESS_TOKEN:'test'},now:current,request:async(url,opts)=>{
     const u=new URL(url);calls.push(u);assert.equal(opts.headers.Authorization,'Bearer test');
-    const sample={id:'123456',caption:'packing',permalink:'https://www.instagram.com/p/test/',timestamp:'2026-11-27T03:00:00Z',comments_count:24};
+    const sample={id:'123456',caption:'packing koper',permalink:'https://www.instagram.com/p/test/',timestamp:'2026-11-27T03:00:00Z',comments_count:24};
     if(u.searchParams.get('fields')?.includes('business_discovery'))return Response.json({business_discovery:{media:{data:[sample]}}});
     if(u.pathname.endsWith('ig_hashtag_search'))return Response.json({data:[{id:'45678'}]});
     return Response.json({data:[sample]});
