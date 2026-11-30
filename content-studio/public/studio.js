@@ -24,7 +24,6 @@ const pages = {
   strategi:{title:'Strategi Marketing',icon:'calendar',description:'Petakan momentum, target, channel, KPI, dan tugas Reva.'},
   vip:{title:'Laporan VIP',icon:'spark',description:'Tinjau tugas selesai dan laporan performa yang dikirim oleh Reva.'},
   profil:{title:'Profil saya',icon:'dashboard'},
-  shayla:{title:'Shayla',icon:'chat'},
   tools:{title:'Tools marketing',icon:'tools'},
   pengingat:{title:'Pengingat',icon:'calendar'},
   tracker:{title:'Tracker konten',icon:'tasks'},
@@ -291,13 +290,21 @@ function forgetHermes(){
   if(engine){engine.interruptGenerate();engine.unload().catch(()=>{});}
 }
 function chatPanel(){
-  return `<section class="panel shayla-chat"><p class="chat-provider">${esc(hermesEngine?'Hermes di perangkat':db?.chatProvider||'Lokal')} · ${(db?.chatProvider==='OpenAI'||hermesEngine||db?.chatProvider==='Gateway tim')?'Percakapan':'Bantuan ruang kerja'}</p><div class="chat-actions">${['Jadwal hari ini','Tugas aktif',assignable()?'Bantu buat tugas untuk Reva':'Bantu perbarui status tugas'].map(q=>`<button class="button" data-ask-shayla="${q}">${q}</button>`).join('')}<button class="button" data-clear-shayla>Hapus riwayat</button></div>
+  return `<section class="panel shayla-chat"><p class="chat-provider">${esc(hermesEngine?'Hermes di perangkat':db?.chatProvider||'Lokal')} · ${(db?.chatProvider==='OpenAI'||hermesEngine||db?.chatProvider==='Gateway tim')?'Percakapan':'Bantuan ruang kerja'}</p><div class="chat-actions">${['Jadwal hari ini','Tugas aktif',assignable()?'Bantu buat tugas untuk Reva':'Bantu perbarui status tugas'].map(q=>`<button class="button" data-ask-shayla="${q}">${q}</button>`).join('')}<button class="button" data-show-archive>Arsip saya</button><button class="button" data-clear-shayla>Hapus riwayat</button></div>
     <details class="hermes-settings"><summary>Hermes di perangkat</summary><p>Unduhan awal beberapa GB dan sekitar 3 GB memori GPU. Setelah siap, chat bebas diproses di browser.</p><button type="button" class="button" data-enable-hermes>Aktifkan Hermes 3</button><p role="status" data-hermes-status></p></details>
     <div class="shayla-log" role="log" aria-live="polite">${chatMessages()}</div><form class="shayla-form"><label class="form-field">Pesan untuk Shayla<input name="prompt" maxlength="2400" required autocomplete="off" placeholder="Tanya Shayla…"></label><button class="button primary" ${shaylaBusy?'disabled':''}>Kirim</button></form></section>`;
 }
 
-function shaylaPage(){
-  return `<header class="assistant-profile"><img src="/shayla.webp" alt="" width="64" height="64"><div><h1>Shayla</h1><p>Asisten marketing Metaverse Koper</p></div></header>`+chatPanel();
+async function openArchive(){
+  const body=document.querySelector('#chat-float-body');
+  body.innerHTML='<section class="archive"><button class="button" data-back-chat>Kembali ke chat</button><h2>Arsip pesan saya</h2><div data-archive-list role="status">Memuat pesan…</div></section>';
+  const slot=body.querySelector('[data-archive-list]');
+  try{
+    const {messages}=await api('/api/shayla/archive');
+    if(!slot.isConnected)return;
+    slot.innerHTML=messages.length?`<p>Hingga 200 pesan terakhir dari akun Anda.</p><button class="button" data-delete-archive>Hapus semua arsip</button>`+
+      messages.map(row=>`<article><time>${chatTime.format(new Date(row.at))} WIB</time><p>${esc(row.content)}</p></article>`).join(''):'Belum ada pesan yang diarsipkan.';
+  }catch(error){if(error.status===401)showLogin();else slot.textContent=error.message;}
 }
 function updateChat(){
   for(const panel of document.querySelectorAll('.shayla-chat')){
@@ -344,7 +351,7 @@ function dashboard() {
   const analytics = projectStats();
   return heading('Dashboard Konten','Ruang kerja tim marketing Metaverse Koper.',editable()?button('Konten baru','content'):`<a class="button primary" href="#vip">${icon('spark')} Laporan VIP</a>`) +
     `<section class="workspace-banner" aria-labelledby="banner-title"><div class="banner-copy"><small>Metaverse Koper</small><h2 id="banner-title">Ruang kerja marketing</h2><p>Marketingku menyatukan riset, jadwal konten, penugasan, dan laporan kampanye. Tim bisa melihat siapa yang mengerjakan setiap brief, kapan konten harus tayang, dan bagaimana hasilnya setelah terbit.</p><a class="button" href="#tracker">Buka tracker konten ${icon('right')}</a></div><div class="collection-photo" role="img" aria-label="Empat koper Metaverse berwarna navy, hitam, abu-abu, dan merah muda"></div></section>
-     <nav class="workflow-links" aria-label="Alur kerja marketing">${[['feed','Riset kompetitor'],['kalender','Jadwal konten'],['tugas','Penugasan'],['tools','Tools marketing'],['shayla','Tanya Shayla'],['tracker','Progres konten'],['performa','Evaluasi hasil'],['pengingat','Pengingat']].map(([route,label])=>`<a href="#${route}">${icon(pages[route].icon)}<span>${label}</span></a>`).join('')}</nav>
+     <nav class="workflow-links" aria-label="Alur kerja marketing">${[['feed','Riset kompetitor'],['kalender','Jadwal konten'],['tugas','Penugasan'],['tools','Tools marketing'],['tracker','Progres konten'],['performa','Evaluasi hasil'],['pengingat','Pengingat']].map(([route,label])=>`<a href="#${route}">${icon(pages[route].icon)}<span>${label}</span></a>`).join('')}</nav>
      ${recommendationPanel()}<section class="stats" aria-label="Ringkasan">
        ${stat('Rencana konten',number.format(db.content.length),'Seluruh konten terdaftar','calendar')}
        ${stat('Dalam produksi',number.format(db.content.filter(i=>['Produksi','Review'].includes(i.status)).length),'Produksi dan review','video','violet')}
@@ -962,7 +969,7 @@ function render() {
   const name=page();
   if(db?.profile) {
     const {profile,demo}=db;
-    if(render.lastUser!==profile.id){forgetHermes();clearChat();render.lastUser=profile.id;}
+    if(render.lastUser!==profile.id){floatingChat.close();forgetHermes();clearChat();render.lastUser=profile.id;}
     document.querySelector('#identity-name').textContent=profile.displayName||profile.name;
     document.querySelector('.team-icon').innerHTML=avatar(profile);
     document.querySelector('#identity-title').textContent=profile.title;
@@ -973,13 +980,14 @@ function render() {
     logoutButton.hidden=demo;
   }
   document.querySelector('#crumb').textContent=pages[name].title;
-  const sections=[['Ruang kerja',['dashboard','feed','riset','kalender','tugas','tracker','tools','shayla','pengingat']],['Analisis',['performa','strategi','vip']],['Akun',['aktivitas','profil']]];
+  const sections=[['Ruang kerja',['dashboard','feed','riset','kalender','tugas','tracker','tools','pengingat']],['Analisis',['performa','strategi','vip']],['Akun',['aktivitas','profil']]];
   document.querySelector('#nav').innerHTML=sections.map(([title,keys])=>`<p class="nav-label">${title}</p>`+keys.filter(key=>!privatePage(key)||assignable()).map(key=>{
     const value=pages[key];
     return `<a href="#${key}" class="nav-link" aria-label="${value.title}" title="${value.title}" ${key===name?'aria-current="page"':''}>${icon(value.icon)}<span>${value.title}</span></a>`;
   }).join('')).join('');
-  app.innerHTML=db ? ({dashboard,shayla:shaylaPage,tools:marketingDesk,pengingat:reminderPage,profil:profilePage,tracker:trackerPage,aktivitas:activityPage,feed:feedPage,riset:research,kalender:calendar,tugas:tasks,performa:performance,vip,strategi:marketing}[name])() : '<p class="empty">Data tidak dapat dimuat. Muat ulang halaman untuk mencoba lagi.</p>';
-  document.querySelector('#chat-launch').hidden=!db || name==='shayla';
+  app.innerHTML=db ? ({dashboard,tools:marketingDesk,pengingat:reminderPage,profil:profilePage,tracker:trackerPage,aktivitas:activityPage,feed:feedPage,riset:research,kalender:calendar,tugas:tasks,performa:performance,vip,strategi:marketing}[name])() : '<p class="empty">Data tidak dapat dimuat. Muat ulang halaman untuk mencoba lagi.</p>';
+  document.querySelector('#chat-launch').hidden=!db;
+  if(db && location.hash==='#shayla'){history.replaceState(null,'','#dashboard');openBubble();}
   updateChat();
   tickClock(true);
   if(db && name==='aktivitas')loadActivity();
@@ -1351,18 +1359,41 @@ const chatLauncher=document.querySelector('#chat-launch');
 allowDrag(chatLauncher,chatLauncher);
 allowDrag(document.querySelector('#chat-title'),floatingChat);
 floatingChat.addEventListener('keydown',e=>{if(e.key==='Escape')floatingChat.close();});
-document.querySelector('#chat-launch').addEventListener('click',()=>{
+document.querySelector('#copyright-year').textContent=new Intl.DateTimeFormat('en',{year:'numeric',timeZone:'Asia/Jakarta'}).format(new Date());
+function openBubble(){
   if(!db)return;
+  document.querySelector('#chat-float-body').hidden=false;
+  document.querySelector('#chat-minimize').hidden=false;
+  floatingChat.classList.remove('minimized');
   document.querySelector('#chat-float-body').innerHTML=chatPanel();floatingChat.show();updateChat();
   floatingChat.querySelector('[name=prompt]').focus();
+}
+chatLauncher.addEventListener('click',openBubble);
+document.querySelector('#chat-minimize').addEventListener('click',()=>{
+  floatingChat.classList.add('minimized');
+  document.querySelector('#chat-float-body').hidden=true;
+  document.querySelector('#chat-minimize').hidden=true;
+  document.querySelector('#chat-restore').focus();
+});
+document.querySelector('#chat-restore').addEventListener('click',()=>{
+  floatingChat.classList.remove('minimized');
+  document.querySelector('#chat-float-body').hidden=false;
+  document.querySelector('#chat-minimize').hidden=false;
+  floatingChat.querySelector('input,[data-back-chat]')?.focus();
 });
 document.querySelector('#chat-close').addEventListener('click',()=>floatingChat.close());
 floatingChat.addEventListener('close',()=>{document.querySelector('#chat-float-body').replaceChildren();if(!chatLauncher.hidden)chatLauncher.focus();});
 document.addEventListener('click',event=>{
   if(event.target.closest('#chat-float a[href="#tugas"]'))floatingChat.close();
+  if(event.target.closest('[data-back-chat]')){openBubble();return;}
+  if(event.target.closest('[data-delete-archive]') && window.confirm('Hapus semua pesan dalam arsip akun Anda?')){
+    const slot=event.target.closest('.archive');
+    api('/api/shayla/archive','DELETE').then(()=>{if(slot.isConnected)openArchive();}).catch(error=>notify(error.message));return;
+  }
   const btn=event.target.closest('.shayla-chat button');if(!btn||!db)return;
+  if(btn.hasAttribute('data-show-archive'))openArchive();
   if(btn.dataset.askShayla)askShayla(btn.dataset.askShayla);
-  if(btn.hasAttribute('data-clear-shayla') && window.confirm('Hapus seluruh riwayat percakapan Shayla di sesi ini?'))clearChat();
+  if(btn.hasAttribute('data-clear-shayla') && window.confirm('Hapus percakapan dari jendela chat ini? Pesan yang Anda kirim masih tersedia di Arsip saya.'))clearChat();
   if(btn.hasAttribute('data-enable-hermes'))enableHermes();
 });
 document.addEventListener('submit',event=>{

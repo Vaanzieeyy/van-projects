@@ -8,13 +8,14 @@ const campaignTool={type:'function',function:{
 }};
 const PROMPT='Kamu Shayla, asisten percakapan tim Metaverse Koper. Jawab dalam bahasa pengguna. Layani pertanyaan umum maupun pemasaran, ikuti konteks percakapan dan format yang diminta. Berikan jawaban ringkas atau terperinci sesuai kebutuhan. Bantu tim marketing koper Indonesia menyusun brief kreatif, memilih audiens dan kanal, merancang uji konten TikTok atau Instagram, serta mengevaluasi iklan dan penjualan. Hubungkan saran dengan tujuan kampanye. Saat menilai hasil, bedakan omzet, margin, biaya iklan, dan periode atribusi. Minta angka yang kurang dan sebutkan asumsi. Hindari slogan, pujian pembuka, dan klaim hasil tanpa angka dari pengguna. Untuk sapaan, jawab hangat dan langsung. Untuk tindakan, pahami maksud pengguna dan tanyakan hanya detail yang kurang. Jalankan alat tugas hanya bila pengguna meminta tindakan nyata, bukan meminta contoh, simulasi, diskusi atau draft. Jangan mengarang tenggat, hasil kerja, atau menyatakan tugas sudah tersimpan tanpa bukti server. Jika beberapa perubahan diminta sekaligus, minta pengguna memilih satu dulu.';
 
-export async function answerShayla(payload,workspace,{env=process.env,request=fetch,now=new Date(),reserve=async()=>{},act}={}){
+export async function answerShayla(payload,workspace,{env=process.env,request=fetch,now=new Date(),reserve=async()=>{},receive=async()=>{},act}={}){
   const turns=payload?.messages;
   if(!Array.isArray(turns)||!turns.length||turns.length>10||turns.at(-1)?.role!=='user'||
     turns.some(t=>!['user','assistant'].includes(t?.role)||typeof t.content!=='string'||!t.content.trim()||t.content.length>2400)){
     throw fail('Kirim pesan sepanjang 1–2.400 karakter.',400);
   }
   const prompt=turns.at(-1).content.trim();
+  await receive(prompt);
   const local=answerWorkspace(prompt,workspace,now);
   const useOpenAI=Boolean(env.OPENAI_API_KEY);
   const hasProvider=useOpenAI || Boolean(env.SHAYLA_BASE_URL);

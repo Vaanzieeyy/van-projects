@@ -105,6 +105,10 @@
       "destination": "/api/studio?studioPath=profile"
     },
     {
+      "source": "/api/shayla/archive",
+      "destination": "/api/studio?studioPath=shayla/archive"
+    },
+    {
       "source": "/api/shayla",
       "destination": "/api/studio?studioPath=shayla"
     }

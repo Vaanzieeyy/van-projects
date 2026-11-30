@@ -48,3 +48,15 @@ test('chat task actions use the active role, store once and audit the result',as
   executeTask(db,profiles.reva,req,randomUUID(),'ubah_status_tugas',{...status,result:'Brief sudah ditinjau.'});
   assert.equal(db.tasks[0].completedBy,'Reva');assert.equal(db.activity.length,2);
 });
+import {archiveMessage} from '../chat-archive.mjs';
+import {workspaceState} from '../state.mjs';
+test('archive is private per account, bounded and retries do not duplicate messages',()=>{
+ const db={tasks:[],content:[]};
+ archiveMessage(db,'reva','r','Pesan Reva');
+ for(let n=0;n<=200;n++)archiveMessage(db,'vanza',String(n),'Pesan '+n);
+ archiveMessage(db,'vanza','200','Pesan 200');
+ assert.equal(db.chatArchives.vanza.length,200);
+ assert.equal(db.chatArchives.vanza[0].id,'200');
+ assert.deepEqual(db.chatArchives.reva.map(r=>r.content),['Pesan Reva']);
+ assert.equal(workspaceState(db,profiles.vanza,false).chatArchives,undefined);
+});

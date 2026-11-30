@@ -1,4 +1,5 @@
 import {executeTask} from './shayla-tasks.mjs';
+import {archiveMessage} from './chat-archive.mjs';
 import {answerShayla} from './shayla.mjs';
 import { logEvent, recentEvents } from './audit.mjs';
 import { readFile } from 'node:fs/promises';
@@ -58,11 +59,26 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
         if (path==='/api/logout' && req.method==='POST') return send(200,{ok:true},{'Set-Cookie':await auth.logout(req)});
         const viewer=await auth.profile(req);
         if (!viewer) throw fail('Silakan masuk terlebih dahulu.',401);
+        if(path==='/api/shayla/archive' && ['GET','DELETE'].includes(req.method)){
+          const access=db=>{
+            const actor=auth.profileIn(req,db);
+            if(!actor)throw fail('Silakan masuk kembali.',401);
+            if(req.method==='DELETE' && db.chatArchives)delete db.chatArchives[actor.id];
+            return {messages:db.chatArchives?.[actor.id]??[]};
+          };
+          return send(200,req.method==='GET'?access(await store().get()):await store().change(access));
+        }
         if(path==='/api/shayla' && req.method==='POST'){
           const input=await body(req);
           const db=await store().get(), role=auth.profileIn(req,db);
           if(!role)throw fail('Sesi berakhir. Silakan masuk lagi.',401);
           return send(200,await answerShayla(input,workspaceState(db,role,false),{
+            receive:content=>store().change(current=>{
+              const actor=auth.profileIn(req,current);
+              if(!actor)throw fail('Silakan masuk kembali.',401);
+              const id=typeof input.requestId==='string' && /^[a-f0-9-]{36}$/i.test(input.requestId)?input.requestId:randomUUID();
+              archiveMessage(current,actor.id,id,content);
+            }),
             act:(name,args)=>store().change(current=>{
               const actor=auth.profileIn(req,current);
               if(!actor)throw fail('Sesi berakhir. Silakan masuk lagi.',401);

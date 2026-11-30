@@ -7,15 +7,25 @@ const [template,css,client,plan,events,marketing,seed,state,hero,logo,collection
   read('./public/hero.webp'),read('./public/logo.png'),read('./public/koleksi-koper.webp')
 ]);
 const assistantLocal=(await read('./shayla-local.mjs','utf8')).replace('export function','function');
+const archive=(await read('./chat-archive.mjs','utf8')).replace('export function','function');
 const store = `
 ${assistantLocal}
+${archive}
 const storageKey = 'metaverse-content-studio-v1';
 globalThis.contentStudioLocal = async (path, method, payload, role) => {
   const saved = localStorage.getItem(storageKey);
   const db = saved === null ? structuredClone(seed) : upgradeState(JSON.parse(saved),seed);
   const profile = role === 'reva' ? profiles.reva : profiles.vanza;
   if (path === '/api/state' && method === 'GET') return workspaceState(db,profile,true);
-  if(path==='/api/shayla' && method==='POST')return {source:'Bantuan lokal',text:answerWorkspace(payload.messages.at(-1).content,workspaceState(db,profile,true),new Date())||'Dalam versi offline, saya bisa membantu dengan tugas, jadwal konten, dan tools marketing.'};
+  if(path==='/api/shayla/archive'){
+    if(method==='DELETE' && db.chatArchives){delete db.chatArchives[profile.id];localStorage.setItem(storageKey,JSON.stringify(db));}
+    return {messages:db.chatArchives?.[profile.id]??[]};
+  }
+  if(path==='/api/shayla' && method==='POST'){
+    archiveMessage(db,profile.id,payload.requestId,payload.messages.at(-1).content);
+    localStorage.setItem(storageKey,JSON.stringify(db));
+    return {source:'Bantuan lokal',text:answerWorkspace(payload.messages.at(-1).content,workspaceState(db,profile,true),new Date())||'Dalam versi offline, saya bisa membantu dengan tugas, jadwal konten, dan tools marketing.'};
+  }
   const item = applyChange(db, path, method, payload, () =>
     globalThis.crypto.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now(),profile);
   localStorage.setItem(storageKey, JSON.stringify(db));
