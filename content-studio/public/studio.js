@@ -266,7 +266,7 @@ function clearVideoTool(){
 let shaylaTurns=[],shaylaBusy=false,shaylaEpoch=0;
 const chatTime=new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta'});
 function chatMessages(){
-  return shaylaTurns.map(t=>`<article class="chat-turn ${t.role}"><strong>${t.role==='user'?'Anda':'Shayla · '+esc(t.source)}</strong><p>${esc(t.content)}</p><time datetime="${t.at}">${chatTime.format(new Date(t.at))} WIB</time></article>`).join('')+(shaylaBusy?'<p role="status">Shayla sedang menjawab…</p>':'');
+  return shaylaTurns.map(t=>`<article class="chat-turn ${t.role}"><strong>${t.role==='user'?'Anda':'Shayla · '+esc(t.source)}</strong><p>${esc(t.content)}</p>${t.taskId?'<a class="text-link" href="#tugas">Lihat daftar tugas</a>':''}<time datetime="${t.at}">${chatTime.format(new Date(t.at))} WIB</time></article>`).join('')+(shaylaBusy?'<p role="status">Shayla sedang menjawab…</p>':'');
 }
 let hermesEngine,hermesLoading=false,hermesMessage='',hermesSession=0;
 async function enableHermes(){
@@ -291,7 +291,7 @@ function forgetHermes(){
   if(engine){engine.interruptGenerate();engine.unload().catch(()=>{});}
 }
 function chatPanel(){
-  return `<section class="panel shayla-chat"><div class="chat-actions">${['Jadwal hari ini','Tugas aktif','Tools marketing'].map(q=>`<button class="button" data-ask-shayla="${q}">${q}</button>`).join('')}<button class="button" data-clear-shayla>Percakapan baru</button></div>
+  return `<section class="panel shayla-chat"><div class="chat-actions">${['Jadwal hari ini','Tugas aktif',assignable()?'Bantu buat tugas untuk Reva':'Bantu perbarui status tugas'].map(q=>`<button class="button" data-ask-shayla="${q}">${q}</button>`).join('')}<button class="button" data-clear-shayla>Percakapan baru</button></div>
     <details class="hermes-settings"><summary>Hermes di perangkat</summary><p>Unduhan awal beberapa GB dan sekitar 3 GB memori GPU. Setelah siap, chat bebas diproses di browser.</p><button type="button" class="button" data-enable-hermes>Aktifkan Hermes 3</button><p role="status" data-hermes-status></p></details>
     <div class="shayla-log" role="log" aria-live="polite">${chatMessages()}</div><form class="shayla-form"><label class="form-field">Pesan untuk Shayla<input name="prompt" maxlength="2400" required autocomplete="off" placeholder="Tanya Shayla…"></label><button class="button primary" ${shaylaBusy?'disabled':''}>Kirim</button></form></section>`;
 }
@@ -321,13 +321,14 @@ async function askShayla(message){
       if(sources.includes(response.source) && question.role==='user')messages.push({role:'user',content:question.content},{role:'assistant',content:response.content});
     }
     messages.splice(0,Math.max(0,messages.length-8));messages.push({role:'user',content:message});
-    let result=await api('/api/shayla','POST',{messages:hermesEngine?messages.slice(-1):messages,localOnly:!!hermesEngine});
+    let result=await api('/api/shayla','POST',{requestId:crypto.randomUUID(),messages:hermesEngine?messages.slice(-1):messages,localOnly:!!hermesEngine});
     if(epoch!==shaylaEpoch)return;
     if(hermesEngine && result.source==='Bantuan lokal'){
       const reply=await hermesEngine.chat.completions.create({messages:[{role:'system',content:'Kamu Shayla. Jawab singkat dalam bahasa Indonesia. Kamu membantu tim pemasaran koper. Jangan mengarang data atau mengaku menjalankan tindakan.'},...messages.slice(-3).map(t=>({...t,content:t.content.slice(-700)}))],max_tokens:220});
       result={source:'Hermes 3',text:reply.choices[0].message.content};
     }
-    if(epoch===shaylaEpoch)shaylaTurns.push({at:new Date().toISOString(),role:'assistant',content:result.text,source:result.source});
+    if(epoch===shaylaEpoch)shaylaTurns.push({at:new Date().toISOString(),role:'assistant',content:result.text,source:result.source,taskId:result.taskId});
+    if(result.taskId && epoch===shaylaEpoch)await refresh();
   }catch(error){
     if(epoch!==shaylaEpoch)return;
     if(error.status===401)showLogin();else shaylaTurns.push({at:new Date().toISOString(),role:'assistant',content:error.message,source:'Status layanan'});
@@ -1251,6 +1252,7 @@ document.querySelector('#chat-launch').addEventListener('click',()=>{
 document.querySelector('#chat-close').addEventListener('click',()=>floatingChat.close());
 floatingChat.addEventListener('close',()=>document.querySelector('#chat-float-body').replaceChildren());
 document.addEventListener('click',event=>{
+  if(event.target.closest('#chat-float a[href="#tugas"]'))floatingChat.close();
   const btn=event.target.closest('.shayla-chat button');if(!btn||!db)return;
   if(btn.dataset.askShayla)askShayla(btn.dataset.askShayla);
   if(btn.hasAttribute('data-clear-shayla'))clearChat();

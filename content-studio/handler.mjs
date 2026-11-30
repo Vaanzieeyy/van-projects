@@ -1,3 +1,4 @@
+import {executeTask} from './shayla-tasks.mjs';
 import {answerShayla} from './shayla.mjs';
 import { logEvent, recentEvents } from './audit.mjs';
 import { readFile } from 'node:fs/promises';
@@ -62,6 +63,11 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
           const db=await store().get(), role=auth.profileIn(req,db);
           if(!role)throw fail('Sesi berakhir. Silakan masuk lagi.',401);
           return send(200,await answerShayla(input,workspaceState(db,role,false),{
+            act:(name,args)=>store().change(current=>{
+              const actor=auth.profileIn(req,current);
+              if(!actor)throw fail('Sesi berakhir. Silakan masuk lagi.',401);
+              return executeTask(current,actor,req,input.requestId,name,args);
+            }),
             reserve:()=>store().change(current=>{
               const profile=auth.profileIn(req,current);
               if(!profile)throw fail('Silakan masuk kembali.',401);

@@ -29,3 +29,22 @@ test('OpenAI uses the server key and a bounded calculation tool',async()=>{
   assert.deepEqual(JSON.parse(calls[1].messages.at(-1).content),{roas:3,costPerOrder:50});
   assert.ok(!JSON.stringify(calls).includes('Rekam demo'));
 });
+import {executeTask} from '../shayla-tasks.mjs';
+import {profiles} from '../state.mjs';
+import {randomUUID} from 'node:crypto';
+test('chat task actions use the active role, store once and audit the result',async()=>{
+  const db={tasks:[],content:[],marketing:[]},req={headers:{}},id=randomUUID();
+  const args={title:'Brief Nova',due:'2026-12-01',instructions:'Pilih tiga angle'};
+  const run=()=>answerShayla(ask('Tugaskan brief Nova ke Reva untuk besok'),{...db,profile:profiles.vanza},{
+    env:{OPENAI_API_KEY:'test'},act:(op,data)=>executeTask(db,profiles.vanza,req,id,op,data),
+    request:async()=>Response.json({choices:[{message:{tool_calls:[{id:'tool1',function:{name:'berikan_tugas',arguments:JSON.stringify(args)}}]}}]})
+  });
+  const first=await run();
+  assert.equal((await run()).taskId,first.taskId);
+  assert.equal(db.tasks.length,1);assert.equal(db.activity.length,1);
+  assert.throws(()=>executeTask(db,profiles.reva,req,randomUUID(),'berikan_tugas',args),{status:403});
+  const status={title:args.title,status:'Selesai'};
+  assert.throws(()=>executeTask(db,profiles.reva,req,randomUUID(),'ubah_status_tugas',status),{status:400});
+  executeTask(db,profiles.reva,req,randomUUID(),'ubah_status_tugas',{...status,result:'Brief sudah ditinjau.'});
+  assert.equal(db.tasks[0].completedBy,'Reva');assert.equal(db.activity.length,2);
+});

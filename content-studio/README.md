@@ -118,3 +118,7 @@ Sebagai alternatif, kosongkan `OPENAI_API_KEY` lalu hubungkan gateway model chat
 Di halaman kerja, klik **Tanya Shayla** untuk membuka percakapan tanpa berpindah halaman. Pilih **Hermes di perangkat → Aktifkan Hermes 3** untuk mengunduh model Hermes 3 Llama 3.2 3B dari katalog WebLLM. Fitur ini membutuhkan WebGPU, koneksi untuk unduhan pertama dan sekitar 3 GB memori GPU. Pertanyaan jadwal tetap diperiksa terhadap izin akun. Untuk produksi tanpa GPU di perangkat pengguna, tersedia opsi gateway server di atas.
 
 Di **Tools marketing → Studio video**, pilih video mentah dan, bila ada, video referensi. Editor mengambil sampel perubahan visual referensi setiap seperempat detik hingga durasi maksimal pilihan, mencari bagian mentah dengan warna serupa dan menyusun hasil mengikuti urutan sumber. Hasil memakai rasio referensi, potongan tengah, dan audio mentah. Referensi tetap berada di browser.
+
+### Penugasan melalui Shayla
+
+Dengan OpenAI aktif, Vanza dapat menulis “Tugaskan Reva membuat brief video koper Nova, tenggat 4 Desember 2026”. Reva dapat meminta “Ubah status tugas Buat brief video koper Nova menjadi Dikerjakan” dengan judul persis seperti di daftar. Untuk menyelesaikan tugas, sertakan ringkasan hasil. Server menyimpan perubahan dan log aktivitas dalam transaksi yang sama. Tautan di balasan membuka daftar tugas. Mode offline dan Hermes di perangkat menyediakan percakapan tanpa menjalankan tindakan ini.
