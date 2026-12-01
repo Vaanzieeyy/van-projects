@@ -121,6 +121,10 @@
       "destination": "/api/studio?studioPath=vloggers"
     },
     {
+      "source": "/api/promo",
+      "destination": "/api/studio?studioPath=promo"
+    },
+    {
       "source": "/api/head-sales",
       "destination": "/api/studio?studioPath=head-sales"
     }

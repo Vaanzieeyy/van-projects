@@ -230,13 +230,13 @@ function marketingDesk(){
     ['utm','Tautan kampanye','Tandai sumber kunjungan dengan parameter UTM.','link'],
     ['iklan','Kalkulator hasil iklan','Hitung ROAS dan biaya per pesanan.','bars']
   ];
-  const headTools=assignable()?[['sales','Ringkasan hasil kampanye','Tinjau omzet dan biaya dari laporan konten dengan data lengkap.','bars']]:[];
+  const headTools=assignable()?[['margin','Margin promo','Hitung laba per varian dan simpan harga per bulan.','bars'],['sales','Ringkasan hasil kampanye','Tinjau omzet dan biaya dari laporan konten dengan data lengkap.','bars']]:[];
   const selected=[...tools,...headTools].find(([slug])=>'#tools/'+slug===location.hash);
   const menu=tools=>`<nav class="panel tool-list" aria-label="Daftar alat">${tools.map(([slug,title,description,glyph])=>
       `<a href="#tools/${slug}">${icon(glyph)}<span><strong>${title}</strong><small>${description}</small></span>${icon('right')}</a>`).join('')}</nav>`;
   if(!selected)return heading('Tools marketing','Pilih alat untuk pekerjaan Anda.')+menu(tools)+(headTools.length?'<h2>Head of Sales Marketing</h2>'+menu(headTools):'');
   const header=`<a class="tool-back" href="#tools">${icon('left')} Semua alat</a>`+heading(selected[1],selected[2]);
-  if(['sales','vloggers'].includes(selected[0])){
+  if(['sales','vloggers','margin'].includes(selected[0])){
     const slug=selected[0];queueMicrotask(()=>loadMarketingData(slug));
     return header+'<section class="panel desk-tool" id="marketing-data" role="region">Memuat data…</section>';
   }
@@ -258,6 +258,7 @@ async function loadMarketingData(slug){
   if(!slot || location.hash!=='#tools/'+slug)return;
   if(db.demo){slot.textContent='Buka versi server dan masuk dengan akun tim untuk memakai alat ini.';return;}
   try{
+    if(slug==='margin'){const {openPromo}=await import('/promo.js');await openPromo(slot,api,esc);return;}
     if(slug==='sales'){
       const r=await api('/api/head-sales');
       const rp=n=>new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n);

@@ -1,5 +1,5 @@
 // Read only the worksheet values needed for outreach. Macros and formulas are never executed.
-async function zipEntries(file){
+export async function zipEntries(file){
   if(file.size>8*1024*1024)throw Error('Ukuran Excel maksimal 8 MB.');
   const bytes=new Uint8Array(await file.arrayBuffer()),view=new DataView(bytes.buffer),decode=new TextDecoder();
   let end=bytes.length-22;

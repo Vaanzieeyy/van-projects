@@ -1,3 +1,4 @@
+import {promoPeriod} from './promo.mjs';
 import {issueCaptcha,checkCaptcha} from './captcha.mjs';
 import {vloggerView,changeVlogger} from './vlogger.mjs';
 import {executeTask} from './shayla-tasks.mjs';
@@ -65,6 +66,19 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
         if (path==='/api/logout' && req.method==='POST') return send(200,{ok:true},{'Set-Cookie':await auth.logout(req)});
         const viewer=await auth.profile(req);
         if (!viewer) throw fail('Silakan masuk terlebih dahulu.',401);
+        if(path==='/api/promo' && ['GET','POST'].includes(req.method)){
+          if(viewer.role!=='head')throw fail('Harga modal hanya tersedia untuk Head.',403);
+          const input=req.method==='POST'?await body(req,256000):null;
+          const apply=db=>{
+            const actor=auth.profileIn(req,db);
+            if(actor?.role!=='head')throw fail('Akses harga modal memerlukan akun Head.',403);
+            if(req.method==='GET')return db.promoPeriods??{};
+            const result=promoPeriod(db,input);
+            logEvent(db,actor,req,'Perbarui harga promo '+input.month,{group:'promo'});
+            return result;
+          };
+          return send(200,req.method==='POST'?await store().change(apply):apply(await store().get()));
+        }
         if(path==='/api/vloggers'){
           const apply=(db,input)=>{
             const actor=auth.profileIn(req,db);
