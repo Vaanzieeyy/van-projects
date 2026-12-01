@@ -318,3 +318,6 @@ button[aria-busy=true]:before,.waiting-response:before{content:"";display:inline
 .feed-platforms button,.research-tabs button,.social-controls select{min-height:44px}
 .app-copyright{padding-bottom:76px}
 }
+.search-loading{display:flex;align-items:center;gap:.65rem;padding:12px 0;margin:0;color:var(--muted)}
+.search-loading::before{content:"";width:16px;height:16px;border:2px solid #bbcae2;border-right-color:#174fbd;border-radius:50%;animation:wait-spin .8s linear infinite}
+@media(prefers-reduced-motion:reduce){.search-loading::before{animation:none}}
