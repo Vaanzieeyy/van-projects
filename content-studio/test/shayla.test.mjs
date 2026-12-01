@@ -69,3 +69,21 @@ test('tries Sol first and uses fallback only for an unavailable default model',a
   const result=await answerShayla(ask('Susun brief untuk peluncuran.'),work,{env:{OPENAI_API_KEY:'test'},request});
   assert.deepEqual(models,['gpt-6.2-sol','gpt-4o-mini']);assert.equal(result.model,models[1]);
 });
+import {performanceReport} from '../shayla-performance.mjs';
+test('performance compares publication cohorts, matched spend and missing order data',()=>{
+  const row=(title,date,metrics)=>({title,date,metrics,channel:'TikTok',status:'Tayang'});
+  const rows=[row('A','2026-12-01',{orders:4,spend:100,revenue:300}),row('B','2026-11-30',{revenue:10000}),row('C','2026-11-24',{orders:2})];
+  const report=performanceReport(rows,{days:7},new Date('2026-11-30T17:15:00Z'));
+  assert.match(report,/100%/);assert.match(report,/3×/);assert.match(report,/1\/2 konten/);assert.match(report,/A \(TikTok\)/);
+  assert.match(performanceReport(rows,{days:7,channel:'Instagram'},new Date('2026-12-02')),/Belum ada konten/);
+});
+test('explicit web mode sends only the question and returns provider citations',async()=>{
+  const payload={web:true,messages:[{role:'assistant',content:'internal previous message'},{role:'user',content:'Cari tren perjalanan'}]};
+  const reply=await answerShayla(payload,work,{env:{OPENAI_API_KEY:'test'},request:async(url,opts)=>{
+    assert.equal(url,'https://api.openai.com/v1/responses');
+    const body=JSON.parse(opts.body);assert.equal(body.input,'Cari tren perjalanan');assert.equal(body.tools[0].type,'web_search');
+    assert.ok(!opts.body.includes('internal previous'));
+    return Response.json({output:[{type:'message',content:[{type:'output_text',text:'Temuan',annotations:[{type:'url_citation',title:'Laporan',url:'https://example.org/report'}]}]}]});
+  }});
+  assert.equal(reply.links[0].title,'Laporan');assert.equal(reply.source,'Web');
+});

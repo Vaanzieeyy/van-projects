@@ -300,3 +300,21 @@ button[aria-busy=true]:before,.waiting-response:before{content:"";display:inline
 .chat-turn .reply-body p{white-space:normal}.chat-turn .reply-body strong,.chat-turn .reply-body h3{font-size:inherit;font-weight:650}
 .reply-body ul,.reply-body ol{padding-inline-start:1.4em}.reply-body li+li{margin-top:.35em}
 .reply-body a{color:#174f9e;text-decoration:underline;text-underline-offset:2px}
+#more-nav{display:none}.web-sources{padding-inline-start:1.25em;margin:.5em 0}.web-sources a{overflow-wrap:anywhere;text-decoration:underline}
+.shayla-chat .shayla-form .web-toggle{display:flex;align-items:center;gap:8px;flex:1 0 100%;min-width:0;font-size:13px}.web-toggle input{width:16px;height:16px}
+#nav-sheet{width:min(430px,96vw);max-height:80dvh;border:1px solid var(--line);padding:16px;border-radius:14px}
+#nav-sheet header{display:flex;justify-content:space-between;align-items:center}#nav-sheet nav{display:grid;grid-template-columns:1fr 1fr;gap:4px}#nav-sheet .nav-label{display:block;grid-column:1/-1;margin:10px 0 2px}
+#nav-sheet .nav-link{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;min-width:0;font-size:14px;text-align:left}#nav-sheet .nav-link span{display:inline}
+@media(max-width:550px){
+.sidebar{display:flex;flex-direction:row;align-items:center}.sidebar #nav{flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:auto}
+.sidebar #nav .nav-link{display:none}
+.sidebar #nav :is([href="#dashboard"],[href="#feed"],[href="#riset"],[href="#tugas"]){display:flex;min-width:0;font-size:11px;min-height:44px}
+#more-nav{display:flex;flex:0 0 17%;align-items:center;justify-content:center;font-size:11px;background:transparent;border:0;min-height:44px}
+#chat-float:not(.minimized){width:calc(100vw - 16px);max-height:calc(100dvh - 76px)}
+#chat-float .shayla-chat{padding:12px}#chat-float .chat-actions{flex-wrap:nowrap;overflow-x:auto;align-items:center;padding-bottom:4px}
+#chat-float .chat-actions button{white-space:nowrap;flex:none;min-height:44px}
+#chat-float .shayla-form{position:sticky;bottom:0;background:white;padding:8px 0;gap:6px}
+#chat-float .shayla-form input[name=prompt],.social-controls input,.watch-search input{font-size:16px}
+.feed-platforms button,.research-tabs button,.social-controls select{min-height:44px}
+.app-copyright{padding-bottom:76px}
+}

@@ -25,3 +25,5 @@ Marketingku membaca token dari server. Pembaruan token lewat OAuth belum dijadwa
 6. Jika terjadi masalah, lihat Runtime Logs setelah mengulang tindakan. HTTP 401 dapat berarti sesi aplikasi habis. Penolakan provider dapat muncul di aplikasi sebagai 502. Periksa izin token, status review, masa berlaku, dan paket. Untuk 429, cek kuota atau tunggu batas permintaan pulih. Jika revisi menyebabkan regresi, gunakan deployment Production terakhir yang berhasil sebagai rollback.
 
 Feed memeriksa pembaruan tiap 60 detik selama halamannya aktif. Deployment otomatis, pembaruan feed saat dibuka, dan masa berlaku token mengikuti mekanisme yang berbeda.
+
+Untuk mode **Cari di web** pada bubble Shayla, project OpenAI memerlukan akses ke Responses API dan alat web_search. Model pencarian bawaan gpt-4.1 dapat diubah melalui OPENAI_WEB_MODEL. Pencarian mengirim teks pertanyaan yang diketik saat mode web dipilih dan dapat menimbulkan biaya penggunaan OpenAI. Tombol perbandingan performa memakai laporan internal dan dapat digunakan tanpa token OpenAI.

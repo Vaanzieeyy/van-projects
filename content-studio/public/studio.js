@@ -356,11 +356,11 @@ function formatReply(content){
   flush();return '<div class="reply-body">'+parts.join('')+'</div>';
 }
 function chatMessages(){
-  return shaylaTurns.map(t=>`<article class="chat-turn ${t.role}"><strong>${t.role==='user'?'Anda':'Shayla · Assistant Marketing'}</strong>${t.role==='user'?'<p>'+esc(t.content)+'</p>':formatReply(t.content)}${t.taskId?'<a class="text-link" href="#tugas">Lihat daftar tugas</a>':''}<time datetime="${t.at}">${chatTime.format(new Date(t.at))} WIB</time></article>`).join('')+(shaylaBusy?'<p class="waiting-response" role="status">Shayla sedang menjawab…</p>':'');
+  return shaylaTurns.map(t=>`<article class="chat-turn ${t.role}"><strong>${t.role==='user'?'Anda':'Shayla · Assistant Marketing'}</strong>${t.role==='user'?'<p>'+esc(t.content)+'</p>':formatReply(t.content)}${t.links?.length?`<ul class="web-sources" aria-label="Sumber web">${t.links.filter(link=>/^https?:\/\//i.test(link.url)).map(link=>`<li><a target="_blank" rel="noopener noreferrer" href="${esc(link.url)}">${esc(link.title)}</a></li>`).join('')}</ul>`:''}${t.taskId?'<a class="text-link" href="#tugas">Lihat daftar tugas</a>':''}<time datetime="${t.at}">${chatTime.format(new Date(t.at))} WIB</time></article>`).join('')+(shaylaBusy?'<p class="waiting-response" role="status">Shayla sedang menjawab…</p>':'');
 }
 function chatPanel(){
-  return `<section class="panel shayla-chat"><p class="chat-provider">Assistant Marketing</p><div class="chat-actions">${['Riset konten koper','Evaluasi konten tayang','Rekomendasikan konten berikutnya',assignable()?'Bantu buat tugas untuk Reva':'Bantu perbarui status tugas'].map(q=>`<button class="button" data-ask-shayla="${q}">${q}</button>`).join('')}<button class="button" data-show-archive>Arsip saya</button><button class="button" data-clear-shayla>Hapus riwayat</button></div>
-    <div class="shayla-log" role="log" aria-live="polite">${chatMessages()}</div><form class="shayla-form"><label class="form-field">Pesan untuk Shayla<input name="prompt" maxlength="2400" required autocomplete="off" placeholder="Tanya Shayla…"></label><button class="button primary" ${shaylaBusy?'disabled':''}>Kirim</button></form></section>`;
+  return `<section class="panel shayla-chat"><p class="chat-provider">Assistant Marketing</p><div class="chat-actions">${['Bandingkan performa 7 hari','Bandingkan performa 30 hari','Riset konten koper','Rekomendasikan konten berikutnya',assignable()?'Bantu buat tugas untuk Reva':'Bantu perbarui status tugas'].map(q=>`<button class="button" data-ask-shayla="${q}">${q}</button>`).join('')}<button class="button" data-show-archive>Arsip saya</button><button class="button" data-clear-shayla>Hapus riwayat</button></div>
+    <div class="shayla-log" role="log" aria-live="polite">${chatMessages()}</div><form class="shayla-form">${db?.demo?'':'<label class="web-toggle"><input type="checkbox" name="web"> Cari di web</label>'}<label class="form-field">Pesan untuk Shayla<input name="prompt" maxlength="2400" required autocomplete="off" placeholder="Tanya Shayla…"></label><button class="button primary" ${shaylaBusy?'disabled':''}>Kirim</button></form></section>`;
 }
 
 async function openArchive(){
@@ -382,7 +382,7 @@ function updateChat(){
     panel.querySelector('[data-clear-shayla]').disabled=!shaylaTurns.length;
   }
 }
-async function askShayla(message){
+async function askShayla(message,web=false){
   if(!message||shaylaBusy)return;
   const epoch=shaylaEpoch;
   shaylaBusy=true;shaylaTurns.push({at:new Date().toISOString(),role:'user',content:message});
@@ -395,9 +395,9 @@ async function askShayla(message){
       if(sources.includes(response.source) && question.role==='user')messages.push({role:'user',content:question.content},{role:'assistant',content:response.content.slice(0,2400)});
     }
     messages.splice(0,Math.max(0,messages.length-8));messages.push({role:'user',content:message});
-    let result=await api('/api/shayla','POST',{requestId:crypto.randomUUID(),messages});
+    let result=await api('/api/shayla','POST',{requestId:crypto.randomUUID(),messages:web?messages.slice(-1):messages,web});
     if(epoch!==shaylaEpoch)return;
-    if(epoch===shaylaEpoch)shaylaTurns.push({at:new Date().toISOString(),role:'assistant',content:result.text,source:result.source,taskId:result.taskId});
+    if(epoch===shaylaEpoch)shaylaTurns.push({at:new Date().toISOString(),role:'assistant',content:result.text,source:result.source,links:result.links,taskId:result.taskId});
     if(result.taskId && epoch===shaylaEpoch)await refresh();
   }catch(error){
     if(epoch!==shaylaEpoch)return;
@@ -464,7 +464,7 @@ function calendar() {
 const sources = {
   google:{name:'Google Trends',region:'Indonesia',url:'https://trends.google.com/trending?geo=ID'},
   youtube:{name:'YouTube',region:'Indonesia',url:'https://www.youtube.com/feed/charts'},
-  bluesky:{name:'Bluesky',region:'Global',url:'https://bsky.app/'}
+
 };
 let researchTab = 'social';
 let trendSource = 'google';
@@ -599,7 +599,7 @@ function playVideo(src){
   dialog.showModal();
 }
 
-const feed={topic:'koper',queued:new Map(),seenPages:new Set(),platform:'PeerTube',brand:'',result:null,message:'',pending:false,checked:0,generation:0};
+const feed={topic:'koper',queued:new Map(),seenPages:new Set(),platform:'TikTok',brand:'',result:null,message:'',pending:false,checked:0,generation:0};
 function resetFeed(){
   Object.assign(feed,{queued:new Map(),seenPages:new Set(),result:null,message:'',pending:false,checked:0,generation:feed.generation+1});
 }
@@ -620,7 +620,7 @@ function sourceLink({platform,mode,keyword}){
 }
 function feedPage(){
   return heading('Pantau percakapan koper','Unggahan publik diperiksa setiap 60 detik selama halaman ini aktif. Pilih platform atau brand untuk mengganti pantauan.')+
-    `<section class="direct-feed"><div class="feed-controls"><div class="feed-platforms" role="group" aria-label="Platform">${['PeerTube','TikTok via Bluesky','TikTok','Threads','X','Instagram'].map(p=>`<button type="button" data-feed-platform="${p}" aria-pressed="${feed.platform===p}">${p}</button>`).join('')}</div>
+    `<section class="direct-feed"><div class="feed-controls"><div class="feed-platforms" role="group" aria-label="Platform">${['TikTok','Instagram','Threads','X'].map(p=>`<button type="button" data-feed-platform="${p}" aria-pressed="${feed.platform===p}">${p}</button>`).join('')}</div>
     <select id="feed-brand" aria-label="Brand kompetitor">${options([['','Topik koper'],...db.competitors.map(b=>[b.id,b.name])],feed.brand)}</select></div>
     <form class="watch-search" id="feed-keyword"><label>Cari unggahan<input name="keyword" maxlength="80" required value="${esc(feed.topic)}"></label><button class="button primary">Cari</button></form>
     <details class="paste-video"><summary>Putar tautan video TikTok</summary><form class="watch-search" id="feed-paste"><label>Tautan lengkap TikTok<input type="url" name="url" required placeholder="https://www.tiktok.com/@akun/video/…"></label><button class="button">Putar video</button></form></details>
@@ -710,7 +710,7 @@ window.addEventListener('scroll',()=>{
 setInterval(()=>startFeed(true),60000);
 document.addEventListener('visibilitychange',()=>startFeed());
 
-const socialView = {pageTrail:[],brand:'roaming',platform:'PeerTube',days:0,keyword:'',sort:'average',auto:true,pending:false,request:null,data:null,error:'',generation:0};
+const socialView = {pageTrail:[],brand:'roaming',platform:'TikTok',days:0,keyword:'',sort:'average',auto:true,pending:false,request:null,data:null,error:'',generation:0};
 const metricText = n => n==null?'—':number.format(n);
 const compactMetrics = new Intl.NumberFormat('id-ID',{notation:'compact',maximumFractionDigits:1});
 const socialPage = () => db && page()==='riset' && ['social','competitor'].includes(researchTab);
@@ -797,7 +797,7 @@ function socialDiscovery() {
   const rail=competitor?`<aside class="panel brand-rail"><h2>Daftar brand</h2><div class="brand-strip" role="group" aria-label="Daftar kompetitor">${db.competitors.map(b=>`<button type="button" data-brand="${esc(b.id)}" aria-pressed="${b.id===brand?.id}"><span class="rail-letter" aria-hidden="true">${esc(b.name.slice(0,1))}</span><span>${esc(b.name)}</span></button>`).join('')}</div>${assignable()?'<button type="button" class="button manage-brands" data-brand-manage>Kelola brand</button>':''}</aside>`:'';
   return `<div class="${competitor?'competitor-layout':'discovery-layout'}">${rail}<section class="panel social-panel">${competitor?`<div class="brand-profile"><div class="brand-initial">${esc(brand?.name.slice(0,1))}</div><div><h2>${esc(brand?.name)}</h2><p>${handle?'@'+esc(handle)+' · Feed akun publik':'Penyebutan brand · Handle '+esc(socialView.platform)+' belum diisi'}</p></div></div>`:
       '<div class="panel-head"><div><h2>Cari tren sosial</h2><p>Bandingkan unggahan berdasarkan waktu terbit dan interaksi publik.</p></div></div>'}
-      <form id="social-search" class="social-controls"><label class="form-field"><span>Platform</span><select id="social-platform" aria-label="Platform pencarian">${options(['PeerTube','TikTok via Bluesky','TikTok','Instagram','Threads','X'],socialView.platform)}</select></label>
+      <form id="social-search" class="social-controls"><label class="form-field"><span>Platform</span><select id="social-platform" aria-label="Platform pencarian">${options(['TikTok','Instagram','Threads','X'],socialView.platform)}</select></label>
       ${competitor?'':`<label class="form-field social-query"><span>${socialView.platform==='Instagram'?'Hashtag':'Kata kunci'}</span><input name="keyword" required maxlength="80" placeholder="${socialView.platform==='Instagram'?'Mis. tipskoper':'Mis. packing koper kabin'}" value="${esc(socialView.keyword)}"></label>`}
       <label class="form-field"><span>Periode unggahan</span><select id="social-days" aria-label="Periode unggahan">${options([[1,'24 jam'],[7,'7 hari'],[30,'30 hari'],[0,'Semua tanggal']].map(([n,l])=>[String(n),l]),String(socialView.days))}</select></label>
       <button class="button primary">${competitor?'Tampilkan feed':'Cari unggahan'}</button></form>
@@ -1046,6 +1046,8 @@ function render() {
     const value=pages[key];
     return `<a href="#${key}" class="nav-link" aria-label="${value.title}" title="${value.title}" ${key===name?'aria-current="page"':''}>${icon(value.icon)}<span>${value.title}</span></a>`;
   }).join('')).join('');
+  const navSheet=document.querySelector('#nav-sheet nav');
+  navSheet.innerHTML=document.querySelector('#nav').innerHTML;
   app.innerHTML=db ? ({dashboard,tools:marketingDesk,pengingat:reminderPage,profil:profilePage,tracker:trackerPage,aktivitas:activityPage,feed:feedPage,riset:research,kalender:calendar,tugas:tasks,performa:performance,vip,strategi:marketing}[name])() : '<p class="empty">Data tidak dapat dimuat. Muat ulang halaman untuk mencoba lagi.</p>';
   document.querySelector('#chat-launch').hidden=!db;
   if(db && location.hash==='#shayla'){history.replaceState(null,'','#dashboard');openBubble();}
@@ -1222,6 +1224,7 @@ async function requestData(path,method,payload){
   return result;
 }
 function showLogin() {
+  document.querySelector('#nav-sheet').close();
   securityEpoch++;clearTimeout(expiryTimer);clearTimeout(activityTimer);activityTimer=null;expiresAt=0;
 
   document.querySelector('#chat-float').close();
@@ -1449,6 +1452,9 @@ const exportButton=document.querySelector('#export');
 exportButton.innerHTML=icon('download')+' Ekspor CSV';
 exportButton.addEventListener('click',exportCsv);
 window.addEventListener('hashchange',()=>{resetFeed();render();reloadTracker();window.scrollTo(0,0);});
+const navSheet=document.querySelector('#nav-sheet');
+document.querySelector('#more-nav').addEventListener('click',()=>{if(db)navSheet.showModal();});
+navSheet.addEventListener('click',event=>{if(event.target.closest('a'))navSheet.close();});
 const floatingChat=document.querySelector('#chat-float');
 function allowDrag(handle,panel){
   handle.addEventListener("dragstart",event=>event.preventDefault());
@@ -1525,7 +1531,7 @@ document.addEventListener('click',event=>{
 document.addEventListener('submit',event=>{
   if(!event.target.matches('.shayla-form') || !db)return;
   event.preventDefault();const input=event.target.elements.prompt;
-  if(!shaylaBusy && input.value.trim()){const msg=input.value.trim();input.value='';askShayla(msg);}
+  if(!shaylaBusy && input.value.trim()){const msg=input.value.trim();input.value='';askShayla(msg,Boolean(event.target.elements.web?.checked));}
 });
 document.querySelector('#player-dialog').addEventListener('close',event=>event.target.querySelector('.player-frame').replaceChildren());
 refresh().catch(error=>{showLogin();const message=document.querySelector('#login-error');message.textContent=error.message;message.hidden=false;});

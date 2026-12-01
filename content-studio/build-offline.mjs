@@ -8,8 +8,10 @@ const [template,css,client,plan,events,marketing,seed,state,hero,logo,collection
 ]);
 const assistantLocal=(await read('./shayla-local.mjs','utf8')).replace('export function','function');
 const archive=(await read('./chat-archive.mjs','utf8')).replace('export function','function');
+const performanceLocal=(await read('./shayla-performance.mjs','utf8')).replace('export function','function');
 const store = `
 ${assistantLocal}
+${performanceLocal}
 ${archive}
 const storageKey = 'metaverse-content-studio-v1';
 globalThis.contentStudioLocal = async (path, method, payload, role) => {
@@ -24,6 +26,9 @@ globalThis.contentStudioLocal = async (path, method, payload, role) => {
   if(path==='/api/shayla' && method==='POST'){
     archiveMessage(db,profile.id,payload.requestId,payload.messages.at(-1).content);
     localStorage.setItem(storageKey,JSON.stringify(db));
+    const prompt=payload.messages.at(-1).content;
+    const preset=/^Bandingkan performa (7|30) hari$/i.exec(prompt);
+    if(preset)return {source:'Ruang kerja',text:performanceReport(workspaceState(db,profile,true).content,{days:Number(preset[1])})};
     return {source:'Bantuan lokal',text:answerWorkspace(payload.messages.at(-1).content,workspaceState(db,profile,true),new Date())||'Dalam versi offline, saya bisa membantu dengan tugas, jadwal konten, dan tools marketing.'};
   }
   const item = applyChange(db, path, method, payload, () =>
