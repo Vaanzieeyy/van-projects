@@ -5,6 +5,7 @@ import { profiles } from './state.mjs';
 
 const derivation = promisify(scrypt);
 const sessionDuration = 12 * 60 * 60 * 1000;
+const idleLimit=3600000;
 const cookieName = 'studio_session';
 const hash = value => createHash('sha256').update(value).digest('hex');
 const comparable = (left,right) => timingSafeEqual(Buffer.from(left,'hex'),Buffer.from(right,'hex'));
@@ -46,11 +47,22 @@ export function accountAuth({store,passwords={},secureCookie=false,accountRevisi
       }
     });
   }
+  function idleDeadline(req,db){
+    const token=tokenFrom(req),entry=token && db.sessions?.[hash(token)];
+    return entry?Math.min(entry.expires,(entry.lastActive??entry.expires-sessionDuration)+idleLimit):0;
+  }
+  async function touch(req){
+    return store().change(db=>{
+      if(!profileIn(req,db))throw error('Sesi berakhir. Silakan masuk kembali.',401);
+      db.sessions[hash(tokenFrom(req))].lastActive=Date.now();
+      return {expiresAt:idleDeadline(req,db)};
+    });
+  }
   function profileIn(req,db) {
     const token=tokenFrom(req);
     if (!token || db.accountRevision!==accountRevision) return null;
     const entry=db.sessions?.[hash(token)];
-    if (!entry || !entry.tab || entry.tab!==hash(req.headers['x-marketing-tab']||'') || entry.expires<=Date.now()) return null;
+    if (!entry || !entry.tab || entry.tab!==hash(req.headers['x-marketing-tab']||'') || idleDeadline(req,db)<=Date.now()) return null;
     const role=db.accounts?.[entry.user]?.role;
     return safeUser(role) ? profiles[role] : null;
   }
@@ -85,7 +97,7 @@ export function accountAuth({store,passwords={},secureCookie=false,accountRevisi
       if (db.accountRevision!==accountRevision || db.accounts?.[user]?.passwordHash!==account.passwordHash) throw error('Akun baru saja diperbarui. Silakan masuk lagi.',401);
       const entries=Object.entries(db.sessions || {}).filter(([,entry])=>entry.expires>now).slice(-63);
       db.sessions=Object.fromEntries(entries);
-      db.sessions[hash(token)]={user,tab:hash(tab),expires:now+sessionDuration};
+      db.sessions[hash(token)]={user,tab:hash(tab),lastActive:now,expires:now+sessionDuration};
       logEvent(db,profiles[account.role],req,'Masuk');
       if (db.loginAttempts) delete db.loginAttempts[key];
     });
@@ -96,5 +108,5 @@ export function accountAuth({store,passwords={},secureCookie=false,accountRevisi
     if (token) await store().change(db=>{ if (db.sessions) delete db.sessions[hash(token)]; });
     return cookie('',0);
   }
-  return {profile,profileIn,login,logout,provision};
+  return {profile,profileIn,touch,idleDeadline,login,logout,provision};
 }

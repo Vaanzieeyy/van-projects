@@ -60,3 +60,12 @@ test('archive is private per account, bounded and retries do not duplicate messa
  assert.deepEqual(db.chatArchives.reva.map(r=>r.content),['Pesan Reva']);
  assert.equal(workspaceState(db,profiles.vanza,false).chatArchives,undefined);
 });
+test('tries Sol first and uses fallback only for an unavailable default model',async()=>{
+  const models=[];
+  const request=async(url,opts)=>{
+    models.push(JSON.parse(opts.body).model);
+    return models.length===1?Response.json({error:{code:'model_not_found'}},{status:404}):Response.json({choices:[{message:{content:'Berikut brief.'}}]});
+  };
+  const result=await answerShayla(ask('Susun brief untuk peluncuran.'),work,{env:{OPENAI_API_KEY:'test'},request});
+  assert.deepEqual(models,['gpt-6.2-sol','gpt-4o-mini']);assert.equal(result.model,models[1]);
+});

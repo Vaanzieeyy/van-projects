@@ -37,3 +37,17 @@ test('CAPTCHA rejects incorrect and replayed answers',async()=>{
   await assert.rejects(checkCaptcha(store,{challenge:id,captcha:'23456'}),{status:400});
   const fresh=await issueCaptcha(store);await assert.rejects(checkCaptcha(store,{challenge:fresh.id,captcha:'x'}),{status:400});
 });
+test('server expires idle sessions and ordinary polling does not renew them',async()=>{
+  const state={},store=()=>({get:()=>structuredClone(state),change:fn=>fn(state)});
+  const auth=accountAuth({store,passwords:{vanza:'temporary-test-pass-123'}});
+  const req={headers:{'x-marketing-tab':'12345678-1234-1234-1234-123456789012'}};
+  const login=await auth.login(req,{username:'Vanza',password:'temporary-test-pass-123'});
+  req.headers.cookie=login.cookie.split(';')[0];
+  const entry=Object.values(state.sessions)[0];
+  entry.lastActive=Date.now()-3500000;
+  const before=entry.lastActive;
+  assert.ok(await auth.profile(req));assert.equal(entry.lastActive,before);
+  const updated=await auth.touch(req);assert.ok(updated.expiresAt>before+3600000);
+  entry.lastActive=Date.now()-3600001;assert.equal(await auth.profile(req),null);
+  await assert.rejects(auth.touch(req),{status:401});
+});

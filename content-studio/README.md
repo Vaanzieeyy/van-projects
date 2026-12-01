@@ -111,7 +111,7 @@ Untuk Threads, simpan token pengguna dengan izin `threads_keyword_search` sebaga
 
 Buka Dashboard → Tanya Shayla. Tugas dan jadwal diambil dari data yang boleh dilihat akun aktif. Pesan chat disimpan dalam memori tab hingga pengguna keluar atau memilih Percakapan baru.
 
-Untuk memakai OpenAI, simpan `OPENAI_API_KEY` di Environment Variables Vercel untuk Production, lalu redeploy. Model bawaan adalah `gpt-4o-mini`. Atur `OPENAI_MODEL` untuk memakai model Chat Completions lain yang mendukung pemanggilan fungsi. Shayla dapat menghitung ROAS dan biaya per pesanan dari angka yang diberikan pengguna. Server membatasi setiap akun hingga 10 permintaan model per menit.
+Untuk memakai OpenAI, simpan `OPENAI_API_KEY` di Environment Variables Vercel untuk Production, lalu redeploy. Shayla mencoba `gpt-6.2-sol` dan beralih ke `gpt-4o-mini` jika API mengembalikan `model_not_found`. Atur `OPENAI_MODEL` untuk memakai model Chat Completions lain yang mendukung pemanggilan fungsi. Shayla dapat menghitung ROAS dan biaya per pesanan dari angka yang diberikan pengguna. Server membatasi setiap akun hingga 10 permintaan model per menit.
 
 Sebagai alternatif, kosongkan `OPENAI_API_KEY` lalu hubungkan gateway model chat milik tim yang mendukung OpenAI Chat Completions. Pada Vercel Production, isi `SHAYLA_BASE_URL` dengan URL HTTPS gateway termasuk prefix API (misalnya `https://gateway.example.com/v1`), `SHAYLA_MODEL` dengan ID model yang dilayani (default `hermes-agent`), serta `SHAYLA_API_KEY` jika gateway memakai autentikasi. Redeploy setelah mengubah konfigurasi. Gunakan endpoint chat tanpa tool eksekusi untuk Shayla. Mode lokal tersedia tanpa kredensial. Pertanyaan bebas dan konteks percakapan dikirim ke gateway yang dikonfigurasi.
 

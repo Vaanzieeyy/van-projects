@@ -54,6 +54,7 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
           return send(200,{application:'Marketingku v1',environment:process.env.VERCEL_ENV || 'local',revision:process.env.VERCEL_GIT_COMMIT_SHA || null});
         }
         if (path==='/api/session' && req.method==='GET') return send(200,{profile:await auth.profile(req),demo:false});
+        if(path==='/api/session' && req.method==='POST')return send(200,await auth.touch(req));
         if(path==='/api/captcha' && req.method==='GET')return send(200,await issueCaptcha(store()));
         if (path==='/api/login' && req.method==='POST') {
           const input=await body(req);
@@ -163,7 +164,7 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
             const profile=auth.profileIn(req,db);
             if(!profile)throw fail('Sesi berakhir. Silakan masuk lagi.',401);
             logEvent(db,profile,req,'Akses ruang kerja');
-            return {...workspaceState(db,profile,false),chatProvider:process.env.OPENAI_API_KEY?'OpenAI':process.env.SHAYLA_BASE_URL?'Gateway tim':'Lokal'};
+            return {...workspaceState(db,profile,false),expiresAt:auth.idleDeadline(req,db),chatProvider:process.env.OPENAI_API_KEY?'OpenAI':process.env.SHAYLA_BASE_URL?'Gateway tim':'Lokal'};
           });
           return send(200,workspace);
         }

@@ -321,7 +321,7 @@ function clearVideoTool(){
 let shaylaTurns=[],shaylaBusy=false,shaylaEpoch=0;
 const chatTime=new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta'});
 function chatMessages(){
-  return shaylaTurns.map(t=>`<article class="chat-turn ${t.role}"><strong>${t.role==='user'?'Anda':'Shayla · Assistant Marketing'}</strong><p>${esc(t.content)}</p>${t.taskId?'<a class="text-link" href="#tugas">Lihat daftar tugas</a>':''}<time datetime="${t.at}">${chatTime.format(new Date(t.at))} WIB</time></article>`).join('')+(shaylaBusy?'<p role="status">Shayla sedang menjawab…</p>':'');
+  return shaylaTurns.map(t=>`<article class="chat-turn ${t.role}"><strong>${t.role==='user'?'Anda':'Shayla · Assistant Marketing'}</strong><p>${esc(t.content)}</p>${t.taskId?'<a class="text-link" href="#tugas">Lihat daftar tugas</a>':''}<time datetime="${t.at}">${chatTime.format(new Date(t.at))} WIB</time></article>`).join('')+(shaylaBusy?'<p class="waiting-response" role="status">Shayla sedang menjawab…</p>':'');
 }
 function chatPanel(){
   return `<section class="panel shayla-chat"><p class="chat-provider">Assistant Marketing</p><div class="chat-actions">${['Riset konten koper','Evaluasi konten tayang','Rekomendasikan konten berikutnya',assignable()?'Bantu buat tugas untuk Reva':'Bantu perbarui status tugas'].map(q=>`<button class="button" data-ask-shayla="${q}">${q}</button>`).join('')}<button class="button" data-show-archive>Arsip saya</button><button class="button" data-clear-shayla>Hapus riwayat</button></div>
@@ -1014,6 +1014,10 @@ function render() {
   app.innerHTML=db ? ({dashboard,tools:marketingDesk,pengingat:reminderPage,profil:profilePage,tracker:trackerPage,aktivitas:activityPage,feed:feedPage,riset:research,kalender:calendar,tugas:tasks,performa:performance,vip,strategi:marketing}[name])() : '<p class="empty">Data tidak dapat dimuat. Muat ulang halaman untuk mencoba lagi.</p>';
   document.querySelector('#chat-launch').hidden=!db;
   if(db && location.hash==='#shayla'){history.replaceState(null,'','#dashboard');openBubble();}
+  if(render.previousPage!==location.hash && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+    app.animate([{opacity:.65,transform:'translateY(3px)'},{opacity:1,transform:'translateY(0)'}],{duration:150,easing:'ease-out'});
+  }
+  render.previousPage=location.hash;
   updateChat();
   tickClock(true);
   if(db && name==='aktivitas')loadActivity();
@@ -1118,7 +1122,9 @@ function openEditor(kind,id,preset={}) {
   editor.querySelectorAll('[data-close]').forEach(node=>node.addEventListener('click',()=>editor.close()));
   editor.showModal();
 }
-let tabKey=crypto.randomUUID(),challengeId='',securityEpoch=0;
+const tabKey=localStorage.getItem('marketingku.browser')||crypto.randomUUID();
+localStorage.setItem('marketingku.browser',tabKey);
+let challengeId='',securityEpoch=0;
 async function loadCaptcha(){
   const image=document.querySelector('#captcha-image');
   challengeId='';image.removeAttribute('src');
@@ -1128,21 +1134,50 @@ async function loadCaptcha(){
 }
 loadCaptcha.serial=0;
 document.querySelector('#captcha-new').onclick=loadCaptcha;
-const loginVideo=document.querySelector('#login-video'),motion=document.querySelector('#login-motion');
-function motionLabel(){motion.textContent=loginVideo.paused?'Putar':'Jeda';motion.setAttribute('aria-label',motion.textContent+' video');}
-loginVideo.onplay=loginVideo.onpause=motionLabel;
-motion.onclick=()=>loginVideo.paused?loginVideo.play().catch(motionLabel):loginVideo.pause();
-function lockTab(){
-  if(globalThis.contentStudioLocal)return;
-  loginVideo.pause();
-  const active=!!db;
-  securityEpoch++;
-  if(active)fetch('/api/logout',{method:'POST',headers:{'X-Content-Studio':'1','x-marketing-tab':tabKey},keepalive:true}).catch(()=>{});
-  tabKey=crypto.randomUUID();showLogin();
+const loginVideo=document.querySelector('#login-video'),reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+function syncLoginVideo(){
+  if(document.hidden || loginPanel.hidden || reducedMotion.matches)loginVideo.pause();
+  else loginVideo.play().catch(()=>{});
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden)lockTab();else if(!loginPanel.hidden && !globalThis.contentStudioLocal){loadCaptcha();if(!matchMedia('(prefers-reduced-motion: reduce)').matches)loginVideo.play().catch(motionLabel);}});
-window.addEventListener('pagehide',lockTab);
-async function api(path,method='GET',payload) {
+reducedMotion.addEventListener('change',syncLoginVideo);
+let expiryTimer,activityTimer,lastTouch=0,expiresAt=0;
+function scheduleExpiry(deadline){
+  clearTimeout(expiryTimer);
+  expiresAt=deadline;
+  if(Number.isFinite(deadline))expiryTimer=setTimeout(checkExpiry,Math.max(0,deadline-Date.now())+30);
+}
+async function checkExpiry(){
+  if(!db||db.demo||Date.now()<expiresAt)return;
+  try{
+    const fresh=await api('/api/state');
+    scheduleExpiry(fresh.expiresAt);
+  }catch{if(db)showLogin();}
+}
+async function sendActivity(){
+  activityTimer=null;
+  if(!db||db.demo)return;
+  lastTouch=Date.now();
+  try{const result=await api('/api/session','POST');if(db)scheduleExpiry(result.expiresAt);}
+  catch(error){if(error.status===401 && db)showLogin();}
+}
+function recordActivity(event){
+  if(!event.isTrusted||document.hidden||!db||db.demo)return;
+  if(Date.now()>=expiresAt){checkExpiry();return;}
+  if(Date.now()-lastTouch>=15000){clearTimeout(activityTimer);sendActivity();}
+  else if(!activityTimer)activityTimer=setTimeout(sendActivity,15000-(Date.now()-lastTouch));
+}
+for(const event of ['pointerdown','keydown','wheel','touchmove'])document.addEventListener(event,recordActivity,{passive:true});
+document.addEventListener('visibilitychange',()=>{syncLoginVideo();if(!document.hidden){checkExpiry();if(!loginPanel.hidden&&!challengeId)loadCaptcha();}});
+window.addEventListener('pageshow',checkExpiry);
+let pendingRequests=0,progressTimer;
+const progress=document.querySelector('#request-progress');
+async function api(path,method='GET',payload){
+  if(path==='/api/session')return requestData(path,method,payload);
+  if(++pendingRequests===1)progressTimer=setTimeout(()=>{progress.hidden=false;},180);
+  try{return await requestData(path,method,payload);}
+  finally{if(--pendingRequests===0){clearTimeout(progressTimer);progress.hidden=true;}}
+}
+async function requestData(path,method,payload){
   if (globalThis.contentStudioLocal) return globalThis.contentStudioLocal(path,method,payload,demoRole.value);
   const epoch=securityEpoch;
   const response=await fetch(path,{method,headers:{'X-Content-Studio':'1','x-marketing-tab':tabKey,'X-Studio-Demo-Role':demoRole.value,...(payload===undefined?{}:{'Content-Type':'application/json'})},...(payload===undefined?{}:{body:JSON.stringify(payload)})});
@@ -1152,6 +1187,7 @@ async function api(path,method='GET',payload) {
   return result;
 }
 function showLogin() {
+  securityEpoch++;clearTimeout(expiryTimer);clearTimeout(activityTimer);activityTimer=null;expiresAt=0;
 
   document.querySelector('#chat-float').close();
   document.querySelector('#chat-launch').hidden=true;
@@ -1166,13 +1202,14 @@ function showLogin() {
   document.body.classList.add('login-visible');
   loginPanel.hidden=false;
   loginForm.reset();
-  if(!document.hidden){loadCaptcha();if(!matchMedia('(prefers-reduced-motion: reduce)').matches)loginVideo.play().catch(motionLabel);}
-  motionLabel();loginForm.elements.username.focus();
+  if(!document.hidden)loadCaptcha();syncLoginVideo();
+  loginForm.elements.username.focus();
 }
 async function refresh() {
   try {
     db=await api('/api/state');
     loginVideo.pause();loginPanel.hidden=true;
+    if(!db.demo)scheduleExpiry(db.expiresAt);
     document.body.classList.remove('login-visible');
     render();
   } catch(error) {
@@ -1182,10 +1219,10 @@ async function refresh() {
 }
 loginForm.addEventListener('submit',async event=>{
   event.preventDefault();
-  const button=loginForm.querySelector('button');
+  const button=loginForm.querySelector('button[type=submit]');
   const message=document.querySelector('#login-error');
   message.hidden=true;
-  button.disabled=true;
+  button.disabled=true;button.setAttribute('aria-busy','true');
   try {
     await api('/api/login','POST',{...Object.fromEntries(new FormData(loginForm)),challenge:challengeId});
     loginForm.reset();
@@ -1194,7 +1231,7 @@ loginForm.addEventListener('submit',async event=>{
     loadCaptcha();message.textContent=error.message;
     message.hidden=false;
   } finally {
-    button.disabled=false;
+    button.disabled=false;button.removeAttribute('aria-busy');
   }
 });
 logoutButton.addEventListener('click',async ()=>{

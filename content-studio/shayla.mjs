@@ -33,12 +33,23 @@ export async function answerShayla(payload,workspace,{env=process.env,request=fe
   const dateWib=new Date(now.getTime()+7*3600000).toISOString().slice(0,10);
   const messages=[{role:'system',content:PROMPT+' Tanggal hari ini di Jakarta '+dateWib+'. Akun aktif '+(workspace.profile?.name||'tim')+'.'},...turns.map(({role,content})=>({role,content}))];
   const signal=AbortSignal.timeout(25000);
+  let model=useOpenAI?(env.OPENAI_MODEL||'gpt-6.2-sol'):(env.SHAYLA_MODEL||'hermes-agent');
   async function complete(options={}){
-    const response=await request(base.href.replace(/\/$/,'')+'/chat/completions',{
-      method:'POST',headers,redirect:'error',signal,
-      body:JSON.stringify({model:useOpenAI?(env.OPENAI_MODEL||'gpt-4o-mini'):(env.SHAYLA_MODEL||'hermes-agent'),
-        messages,stream:false,max_tokens:800,...options})
-    });
+    async function callModel(){
+      const budget=useOpenAI?{max_completion_tokens:800}:{max_tokens:800};
+      return request(base.href.replace(/\/$/,'')+'/chat/completions',{
+        method:'POST',headers,redirect:'error',signal,
+        body:JSON.stringify({model,messages,stream:false,...budget,...options})
+      });
+    }
+    let response=await callModel();
+    if(useOpenAI && !env.OPENAI_MODEL && model==='gpt-6.2-sol' && [400,403,404].includes(response.status)){
+      const reason=(await response.clone().json().catch(()=>null))?.error?.code;
+      if(reason==='model_not_found'){
+        model='gpt-4o-mini';
+        response=await callModel();
+      }
+    }
     if(!response.ok)throw Error();
     return (await response.json()).choices?.[0]?.message;
   }
@@ -63,7 +74,7 @@ export async function answerShayla(payload,workspace,{env=process.env,request=fe
         messages.push({role:'assistant',content:null,tool_calls:[call]},{role:'tool',tool_call_id:call.id,content:JSON.stringify(data)});
         reply=await complete();
         if(!reply?.content)throw Error();
-        return {source:'OpenAI',text:reply.content.trim().slice(0,2400)};
+        return {source:'OpenAI',model,text:reply.content.trim().slice(0,2400)};
       }
       if(call.function.name==='analisis_konten'){
         const term=String(JSON.parse(call.function.arguments).keyword||'').trim().toLowerCase();
@@ -74,7 +85,7 @@ export async function answerShayla(payload,workspace,{env=process.env,request=fe
         messages.push({role:'assistant',content:null,tool_calls:[call]},{role:'tool',tool_call_id:call.id,content:JSON.stringify({jumlahKonten:records.length,catatanRiset:notes,laporan:reports})});
         reply=await complete();
         if(!reply?.content)throw Error();
-        return {source:'OpenAI',text:reply.content.trim().slice(0,2400)};
+        return {source:'OpenAI',model,text:reply.content.trim().slice(0,2400)};
       }
       if(call.function.name!=='hitung_iklan')return await act(call.function.name,JSON.parse(call.function.arguments));
       const {spend,revenue,orders}=JSON.parse(call.function.arguments);
@@ -86,5 +97,5 @@ export async function answerShayla(payload,workspace,{env=process.env,request=fe
     result=reply?.content;
   }catch(error){if(error.status)throw error;throw fail('Layanan model Shayla belum merespons. Coba lagi atau tanyakan jadwal tim.',503);}
   if(typeof result!=='string'||!result.trim())throw fail('Layanan model memberikan jawaban kosong.',502);
-  return {text:result.trim().slice(0,2400),source:useOpenAI?'OpenAI':'Gateway tim'};
+  return {text:result.trim().slice(0,2400),source:useOpenAI?'OpenAI':'Gateway tim',model};
 }
