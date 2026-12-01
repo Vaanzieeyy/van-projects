@@ -225,14 +225,22 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)tickClock(
 function marketingDesk(){
   const tools=[
     ['video','Studio video','Potong video produk mengikuti ritme referensi.','video'],
+    ['vloggers','Database vlogger travel','Kelola kreator, kontak, dan tindak lanjut outreach.','tasks'],
+    ['engagement','Evaluasi interaksi','Hitung persentase interaksi terhadap tayangan.','bars'],
     ['utm','Tautan kampanye','Tandai sumber kunjungan dengan parameter UTM.','link'],
     ['iklan','Kalkulator hasil iklan','Hitung ROAS dan biaya per pesanan.','bars']
   ];
-  const selected=tools.find(([slug])=>'#tools/'+slug===location.hash);
-  if(!selected)return heading('Tools marketing','Pilih alat untuk pekerjaan Anda.')+
-    `<nav class="panel tool-list" aria-label="Daftar alat">${tools.map(([slug,title,description,glyph])=>
+  const headTools=assignable()?[['sales','Ringkasan hasil kampanye','Tinjau omzet dan biaya dari laporan konten dengan data lengkap.','bars']]:[];
+  const selected=[...tools,...headTools].find(([slug])=>'#tools/'+slug===location.hash);
+  const menu=tools=>`<nav class="panel tool-list" aria-label="Daftar alat">${tools.map(([slug,title,description,glyph])=>
       `<a href="#tools/${slug}">${icon(glyph)}<span><strong>${title}</strong><small>${description}</small></span>${icon('right')}</a>`).join('')}</nav>`;
+  if(!selected)return heading('Tools marketing','Pilih alat untuk pekerjaan Anda.')+menu(tools)+(headTools.length?'<h2>Head of Sales Marketing</h2>'+menu(headTools):'');
   const header=`<a class="tool-back" href="#tools">${icon('left')} Semua alat</a>`+heading(selected[1],selected[2]);
+  if(['sales','vloggers'].includes(selected[0])){
+    const slug=selected[0];queueMicrotask(()=>loadMarketingData(slug));
+    return header+'<section class="panel desk-tool" id="marketing-data" role="region">Memuat data…</section>';
+  }
+  if(selected[0]==='engagement')return header+'<form class="panel desk-tool" id="engagement-form"><label class="form-field">Tayangan<input name="views" type="number" min="1" required></label><label class="form-field">Total interaksi<input name="actions" type="number" min="0" required></label><button class="button">Hitung</button><output></output></form>';
   if(selected[0]==='utm')return header+utmBuilder(true);
   if(selected[0]==='video')return header+`<section class="panel desk-tool"><p>Susun highlight dari video mentah. Tambahkan referensi untuk mengikuti ritme potongan dan rasio layarnya. Gambar dipotong dari tengah dan audio berasal dari video mentah.</p>
   <form id="highlight-form"><label class="form-field">Video mentah<input name="clip" type="file" accept="video/*" required></label><label class="form-field">Referensi (opsional)<input name="reference" type="file" accept="video/*"></label><label class="form-field">Durasi maksimal<select name="duration"><option value="15">15 detik</option><option value="30">30 detik</option></select></label>
@@ -243,6 +251,54 @@ function marketingDesk(){
   ${[['spend','Biaya iklan (Rp)'],['revenue','Omzet dari iklan (Rp)'],['orders','Pesanan dari iklan']].map(([k,l])=>`<label class="form-field">${l}<input type="number" min="${k==='spend'?1:0}" step="1" required name="${k}"></label>`).join('')}
   <button class="button">Hitung</button></form><output id="ads-result" aria-live="polite"></output></section>`;
 }
+let vloggerGroup='creators';
+const groupNames={creators:'Kreator',outreach:'Log outreach',contacts:'Kontak & tim'};
+async function loadMarketingData(slug){
+  const slot=document.querySelector('#marketing-data');
+  if(!slot || location.hash!=='#tools/'+slug)return;
+  if(db.demo){slot.textContent='Buka versi server dan masuk dengan akun tim untuk memakai alat ini.';return;}
+  try{
+    if(slug==='sales'){
+      const r=await api('/api/head-sales');
+      const rp=n=>new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n);
+      slot.innerHTML=r.count?`<p>${r.count} laporan dengan omzet dan biaya iklan.</p><dl><dt>Omzet</dt><dd>${rp(r.revenue)}</dd><dt>Biaya iklan</dt><dd>${rp(r.spend)}</dd><dt>ROAS gabungan</dt><dd>${r.spend?(r.revenue/r.spend).toFixed(2)+'×':'—'}</dd></dl>`:'Belum ada laporan dengan omzet dan biaya iklan.';return;
+    }
+    const view=await api('/api/vloggers');if(!slot.isConnected)return;
+    const draw=()=>{
+      const group=vloggerGroup,fields=view.fields[group],rows=view.tables?.[group]??[];
+      slot.innerHTML=(assignable()?`<details><summary>Izin pengelolaan</summary><label><input type="checkbox" data-permission ${view.authorized?'checked':''}> Izinkan Reva menambah dan mengedit data</label></details>`:'')+
+        (!view.tables?(assignable()?'<form id="import-vloggers"><label class="form-field">Aktifkan database dengan file Excel asli<input type="file" name="book" accept=".xlsx" required></label><button class="button">Impor database</button></form>':'Database menunggu impor oleh Vanza.'):`<div class="chat-actions">${Object.entries(groupNames).map(([k,n])=>`<button class="button" data-group="${k}" aria-pressed="${group===k}">${n}</button>`).join('')}</div><h2>${groupNames[group]} · ${rows.length}</h2>${view.edit?'<button class="button" data-add>Tambah baris</button>':''}<div class="vlogger-scroll"><table><thead><tr>${view.edit?'<th>Aksi</th>':''}${fields.map(f=>'<th>'+esc(f)+'</th>').join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${view.edit?`<td><button class="button" data-row="${esc(row.id)}">Edit</button></td>`:''}${row.cells.map((v,i)=>'<td>'+esc(group==='creators' && i===15 && v!==''?(Number(v)*100).toLocaleString('id-ID',{maximumFractionDigits:2})+'%':v||'—')+'</td>').join('')}</tr>`).join('')}</tbody></table></div>`);
+    };
+    draw();
+    async function save(payload){
+      const updated=await api('/api/vloggers','POST',payload);
+      if(slot.isConnected){Object.assign(view,updated);draw();notify('Tersimpan.');}
+    }
+    slot.onchange=async e=>{if(e.target.matches('[data-permission]'))try{await save({action:'permission',allow:e.target.checked});}catch(err){draw();notify(err.message);}};
+    slot.onclick=e=>{
+      const btn=e.target.closest('button');if(!btn)return;
+      if(btn.dataset.group){vloggerGroup=btn.dataset.group;draw();return;}
+      if(btn.hasAttribute('data-cancel-row')){draw();return;}
+      if(!btn.hasAttribute('data-add')&&!btn.dataset.row)return;
+      const group=vloggerGroup,row=view.tables[group].find(r=>r.id===btn.dataset.row);
+      slot.innerHTML=`<form id="vlogger-row" data-id="${esc(row?.id||'')}" data-version="${row?.version||0}"><h2>${row?'Edit':'Tambah'} · ${groupNames[group]}</h2><div class="vlogger-fields">${view.fields[group].map((f,i)=>`<label class="form-field">${esc(f)}<input name="c${i}" maxlength="2000" ${group==='creators' && [0,10,11,12,15,17].includes(i)?'readonly':''} value="${esc(row?.cells[i]||'')}"></label>`).join('')}</div><button class="button primary">Simpan</button><button type="button" class="button" data-cancel-row>Batal</button></form>`;
+    };
+    slot.onsubmit=async e=>{
+      e.preventDefault();const form=e.target,btn=form.querySelector('button');btn.disabled=true;
+      try{
+        if(form.id==='import-vloggers'){
+          const file=form.elements.book.files[0];
+          const {readVloggers}=await import('/vlogger-xlsx.js');
+          await save({action:'import',tables:await readVloggers(file,view.fields)});
+        }else{
+          const group=vloggerGroup;
+          await save({group,id:form.dataset.id,version:Number(form.dataset.version),cells:view.fields[group].map((_,i)=>form.elements['c'+i].value.trim())});
+        }
+      }catch(err){notify(err.message);}finally{btn.disabled=false;}
+    };
+  }catch(err){slot.textContent=err.message;}
+}
+
 async function runHighlight(form){
   if(videoJob)return;
   const job=videoJob=new AbortController(),values=new FormData(form);
@@ -265,33 +321,10 @@ function clearVideoTool(){
 let shaylaTurns=[],shaylaBusy=false,shaylaEpoch=0;
 const chatTime=new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta'});
 function chatMessages(){
-  return shaylaTurns.map(t=>`<article class="chat-turn ${t.role}"><strong>${t.role==='user'?'Anda':'Shayla · '+esc(t.source)}</strong><p>${esc(t.content)}</p>${t.taskId?'<a class="text-link" href="#tugas">Lihat daftar tugas</a>':''}<time datetime="${t.at}">${chatTime.format(new Date(t.at))} WIB</time></article>`).join('')+(shaylaBusy?'<p role="status">Shayla sedang menjawab…</p>':'');
-}
-let hermesEngine,hermesLoading=false,hermesMessage='',hermesSession=0;
-async function enableHermes(){
-  if(hermesEngine||hermesLoading)return;
-  const session=hermesSession;
-  hermesLoading=true;
-  try{
-    if(!navigator.gpu || !await navigator.gpu.requestAdapter())throw Error('Perangkat ini belum menyediakan WebGPU. Gunakan browser dengan akselerasi GPU atau gateway tim.');
-    const {CreateMLCEngine}=await import('https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.82/lib/index.js');
-    const engine=await CreateMLCEngine('Hermes-3-Llama-3.2-3B-q4f32_1-MLC',{initProgressCallback:info=>{
-      if(session!==hermesSession)return;
-      hermesMessage=info.text;updateChat();
-    }},{context_window_size:2048});
-    if(session!==hermesSession){await engine.unload();return;}
-    hermesEngine=engine;hermesMessage='Hermes 3 siap di perangkat ini.';
-  }catch(error){if(session===hermesSession)hermesMessage=error.message?.includes('WebGPU')?error.message:'Hermes gagal dimuat. Periksa koneksi, ruang penyimpanan, dan memori GPU.';}
-  finally{if(session===hermesSession){hermesLoading=false;updateChat();}}
-}
-function forgetHermes(){
-  hermesSession++;hermesLoading=false;hermesMessage='';
-  const engine=hermesEngine;hermesEngine=null;
-  if(engine){engine.interruptGenerate();engine.unload().catch(()=>{});}
+  return shaylaTurns.map(t=>`<article class="chat-turn ${t.role}"><strong>${t.role==='user'?'Anda':'Shayla · Assistant Marketing'}</strong><p>${esc(t.content)}</p>${t.taskId?'<a class="text-link" href="#tugas">Lihat daftar tugas</a>':''}<time datetime="${t.at}">${chatTime.format(new Date(t.at))} WIB</time></article>`).join('')+(shaylaBusy?'<p role="status">Shayla sedang menjawab…</p>':'');
 }
 function chatPanel(){
-  return `<section class="panel shayla-chat"><p class="chat-provider">${esc(hermesEngine?'Hermes di perangkat':db?.chatProvider||'Lokal')} · ${(db?.chatProvider==='OpenAI'||hermesEngine||db?.chatProvider==='Gateway tim')?'Percakapan':'Bantuan ruang kerja'}</p><div class="chat-actions">${['Jadwal hari ini','Tugas aktif',assignable()?'Bantu buat tugas untuk Reva':'Bantu perbarui status tugas'].map(q=>`<button class="button" data-ask-shayla="${q}">${q}</button>`).join('')}<button class="button" data-show-archive>Arsip saya</button><button class="button" data-clear-shayla>Hapus riwayat</button></div>
-    <details class="hermes-settings"><summary>Hermes di perangkat</summary><p>Unduhan awal beberapa GB dan sekitar 3 GB memori GPU. Setelah siap, chat bebas diproses di browser.</p><button type="button" class="button" data-enable-hermes>Aktifkan Hermes 3</button><p role="status" data-hermes-status></p></details>
+  return `<section class="panel shayla-chat"><p class="chat-provider">Assistant Marketing</p><div class="chat-actions">${['Riset konten koper','Evaluasi konten tayang','Rekomendasikan konten berikutnya',assignable()?'Bantu buat tugas untuk Reva':'Bantu perbarui status tugas'].map(q=>`<button class="button" data-ask-shayla="${q}">${q}</button>`).join('')}<button class="button" data-show-archive>Arsip saya</button><button class="button" data-clear-shayla>Hapus riwayat</button></div>
     <div class="shayla-log" role="log" aria-live="polite">${chatMessages()}</div><form class="shayla-form"><label class="form-field">Pesan untuk Shayla<input name="prompt" maxlength="2400" required autocomplete="off" placeholder="Tanya Shayla…"></label><button class="button primary" ${shaylaBusy?'disabled':''}>Kirim</button></form></section>`;
 }
 
@@ -312,9 +345,6 @@ function updateChat(){
     log.innerHTML=chatMessages();log.scrollTop=log.scrollHeight;
     panel.querySelector('.shayla-form button').disabled=shaylaBusy;
     panel.querySelector('[data-clear-shayla]').disabled=!shaylaTurns.length;
-    if(hermesEngine)panel.querySelector('.chat-provider').textContent='Hermes di perangkat · Percakapan';
-    panel.querySelector('[data-enable-hermes]').disabled=hermesLoading||!!hermesEngine;
-    panel.querySelector('[data-hermes-status]').textContent=hermesMessage;
   }
 }
 async function askShayla(message){
@@ -324,18 +354,14 @@ async function askShayla(message){
   shaylaTurns=shaylaTurns.slice(-50);updateChat();
   try{
     const messages=[];
-    const sources=hermesEngine?['Hermes 3']:['OpenAI','Gateway tim'];
+    const sources=['OpenAI','Gateway tim','Ruang kerja'];
     for(let i=1;i<shaylaTurns.length-1;i++){
       const response=shaylaTurns[i],question=shaylaTurns[i-1];
       if(sources.includes(response.source) && question.role==='user')messages.push({role:'user',content:question.content},{role:'assistant',content:response.content});
     }
     messages.splice(0,Math.max(0,messages.length-8));messages.push({role:'user',content:message});
-    let result=await api('/api/shayla','POST',{requestId:crypto.randomUUID(),messages:hermesEngine?messages.slice(-1):messages,localOnly:!!hermesEngine});
+    let result=await api('/api/shayla','POST',{requestId:crypto.randomUUID(),messages});
     if(epoch!==shaylaEpoch)return;
-    if(hermesEngine && result.source==='Bantuan lokal'){
-      const reply=await hermesEngine.chat.completions.create({messages:[{role:'system',content:'Kamu Shayla. Jawab singkat dalam bahasa Indonesia. Kamu membantu tim pemasaran koper. Jangan mengarang data atau mengaku menjalankan tindakan.'},...messages.slice(-3).map(t=>({...t,content:t.content.slice(-700)}))],max_tokens:220});
-      result={source:'Hermes 3',text:reply.choices[0].message.content};
-    }
     if(epoch===shaylaEpoch)shaylaTurns.push({at:new Date().toISOString(),role:'assistant',content:result.text,source:result.source,taskId:result.taskId});
     if(result.taskId && epoch===shaylaEpoch)await refresh();
   }catch(error){
@@ -343,7 +369,7 @@ async function askShayla(message){
     if(error.status===401)showLogin();else shaylaTurns.push({at:new Date().toISOString(),role:'assistant',content:error.message,source:'Status layanan'});
   }finally{if(epoch===shaylaEpoch){shaylaBusy=false;updateChat();}}
 }
-function clearChat(){hermesEngine?.interruptGenerate();shaylaEpoch++;shaylaBusy=false;shaylaTurns=[];updateChat();}
+function clearChat(){shaylaEpoch++;shaylaBusy=false;shaylaTurns=[];updateChat();}
 
 function dashboard() {
   const upcoming = sorted(db.content,'date').filter(i=>i.status!=='Tayang');
@@ -969,7 +995,7 @@ function render() {
   const name=page();
   if(db?.profile) {
     const {profile,demo}=db;
-    if(render.lastUser!==profile.id){floatingChat.close();forgetHermes();clearChat();render.lastUser=profile.id;}
+    if(render.lastUser!==profile.id){floatingChat.close();clearChat();render.lastUser=profile.id;}
     document.querySelector('#identity-name').textContent=profile.displayName||profile.name;
     document.querySelector('.team-icon').innerHTML=avatar(profile);
     document.querySelector('#identity-title').textContent=profile.title;
@@ -1092,15 +1118,41 @@ function openEditor(kind,id,preset={}) {
   editor.querySelectorAll('[data-close]').forEach(node=>node.addEventListener('click',()=>editor.close()));
   editor.showModal();
 }
+let tabKey=crypto.randomUUID(),challengeId='',securityEpoch=0;
+async function loadCaptcha(){
+  const image=document.querySelector('#captcha-image');
+  challengeId='';image.removeAttribute('src');
+  const attempt=++loadCaptcha.serial;
+  try{const result=await api('/api/captcha');if(attempt===loadCaptcha.serial){challengeId=result.id;image.src=result.image;}}
+  catch{if(attempt===loadCaptcha.serial)notify('Kode belum tersedia. Klik Ganti kode.');}
+}
+loadCaptcha.serial=0;
+document.querySelector('#captcha-new').onclick=loadCaptcha;
+const loginVideo=document.querySelector('#login-video'),motion=document.querySelector('#login-motion');
+function motionLabel(){motion.textContent=loginVideo.paused?'Putar':'Jeda';motion.setAttribute('aria-label',motion.textContent+' video');}
+loginVideo.onplay=loginVideo.onpause=motionLabel;
+motion.onclick=()=>loginVideo.paused?loginVideo.play().catch(motionLabel):loginVideo.pause();
+function lockTab(){
+  if(globalThis.contentStudioLocal)return;
+  loginVideo.pause();
+  const active=!!db;
+  securityEpoch++;
+  if(active)fetch('/api/logout',{method:'POST',headers:{'X-Content-Studio':'1','x-marketing-tab':tabKey},keepalive:true}).catch(()=>{});
+  tabKey=crypto.randomUUID();showLogin();
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)lockTab();else if(!loginPanel.hidden && !globalThis.contentStudioLocal){loadCaptcha();if(!matchMedia('(prefers-reduced-motion: reduce)').matches)loginVideo.play().catch(motionLabel);}});
+window.addEventListener('pagehide',lockTab);
 async function api(path,method='GET',payload) {
   if (globalThis.contentStudioLocal) return globalThis.contentStudioLocal(path,method,payload,demoRole.value);
-  const response=await fetch(path,{method,headers:{'X-Content-Studio':'1','X-Studio-Demo-Role':demoRole.value,...(payload===undefined?{}:{'Content-Type':'application/json'})},...(payload===undefined?{}:{body:JSON.stringify(payload)})});
+  const epoch=securityEpoch;
+  const response=await fetch(path,{method,headers:{'X-Content-Studio':'1','x-marketing-tab':tabKey,'X-Studio-Demo-Role':demoRole.value,...(payload===undefined?{}:{'Content-Type':'application/json'})},...(payload===undefined?{}:{body:JSON.stringify(payload)})});
   const result=await response.json();
+  if(epoch!==securityEpoch)throw Object.assign(new Error('Silakan masuk kembali.'),{status:401});
   if(!response.ok) throw Object.assign(new Error(result.error||'Permintaan gagal.'),{status:response.status});
   return result;
 }
 function showLogin() {
-  forgetHermes();
+
   document.querySelector('#chat-float').close();
   document.querySelector('#chat-launch').hidden=true;
   clearChat();
@@ -1113,12 +1165,14 @@ function showLogin() {
   if(editor.open) editor.close();
   document.body.classList.add('login-visible');
   loginPanel.hidden=false;
-  loginForm.elements.username.focus();
+  loginForm.reset();
+  if(!document.hidden){loadCaptcha();if(!matchMedia('(prefers-reduced-motion: reduce)').matches)loginVideo.play().catch(motionLabel);}
+  motionLabel();loginForm.elements.username.focus();
 }
 async function refresh() {
   try {
     db=await api('/api/state');
-    loginPanel.hidden=true;
+    loginVideo.pause();loginPanel.hidden=true;
     document.body.classList.remove('login-visible');
     render();
   } catch(error) {
@@ -1133,11 +1187,11 @@ loginForm.addEventListener('submit',async event=>{
   message.hidden=true;
   button.disabled=true;
   try {
-    await api('/api/login','POST',Object.fromEntries(new FormData(loginForm)));
+    await api('/api/login','POST',{...Object.fromEntries(new FormData(loginForm)),challenge:challengeId});
     loginForm.reset();
     await refresh();
   } catch(error) {
-    message.textContent=error.message;
+    loadCaptcha();message.textContent=error.message;
     message.hidden=false;
   } finally {
     button.disabled=false;
@@ -1278,6 +1332,7 @@ app.addEventListener('input',e=>{
 app.addEventListener('submit',async event=>{
 
   if(event.target.id==='highlight-form'){event.preventDefault();await runHighlight(event.target);return;}
+  if(event.target.id==='engagement-form'){event.preventDefault();const f=event.target;f.querySelector('output').textContent=(100*Number(f.elements.actions.value)/Number(f.elements.views.value)).toLocaleString('id-ID',{maximumFractionDigits:2})+'% interaksi per tayangan';return;}
   if(event.target.id==='ads-calc'){event.preventDefault();const data=new FormData(event.target),spend=Number(data.get('spend')),orders=Number(data.get('orders'));
     document.querySelector('#ads-result').textContent='ROAS '+number.format(Number((Number(data.get('revenue'))/spend).toFixed(2)))+'× · Biaya per pesanan '+(orders?'Rp'+number.format(Math.round(spend/orders)):'belum tersedia');return;}
   if(event.target.id==='feed-keyword'){event.preventDefault();const keyword=new FormData(event.target).get('keyword').trim();if(!keyword)return;feed.topic=keyword;feed.brand='';resetFeed();render();return;}
@@ -1394,7 +1449,6 @@ document.addEventListener('click',event=>{
   if(btn.hasAttribute('data-show-archive'))openArchive();
   if(btn.dataset.askShayla)askShayla(btn.dataset.askShayla);
   if(btn.hasAttribute('data-clear-shayla') && window.confirm('Hapus percakapan dari jendela chat ini? Pesan yang Anda kirim masih tersedia di Arsip saya.'))clearChat();
-  if(btn.hasAttribute('data-enable-hermes'))enableHermes();
 });
 document.addEventListener('submit',event=>{
   if(!event.target.matches('.shayla-form') || !db)return;
@@ -1402,4 +1456,4 @@ document.addEventListener('submit',event=>{
   if(!shaylaBusy && input.value.trim()){const msg=input.value.trim();input.value='';askShayla(msg);}
 });
 document.querySelector('#player-dialog').addEventListener('close',event=>event.target.querySelector('.player-frame').replaceChildren());
-refresh().catch(render);
+refresh().catch(error=>{showLogin();const message=document.querySelector('#login-error');message.textContent=error.message;message.hidden=false;});

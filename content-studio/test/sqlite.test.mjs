@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes,randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,7 +34,7 @@ test('impor akun dan tugas lama hanya sekali, lalu baca hasil transaksi setelah 
     assert.equal(reopened.get().tasks[0].title, 'Tugas revisi');
     const auth = accountAuth({store:() => reopened});
     for (const [username,password] of Object.entries(passwords)) {
-      const result = await auth.login({headers:{}}, {username,password});
+      const result = await auth.login({headers:{'x-marketing-tab':randomUUID()}}, {username,password});
       assert.equal(result.profile.id, username);
     }
   } finally {

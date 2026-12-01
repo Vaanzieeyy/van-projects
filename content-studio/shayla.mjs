@@ -8,7 +8,7 @@ const campaignTool={type:'function',function:{
 }};
 const PROMPT='Kamu Shayla, asisten percakapan tim Metaverse Koper. Jawab dalam bahasa pengguna. Layani pertanyaan umum maupun pemasaran, ikuti konteks percakapan dan format yang diminta. Berikan jawaban ringkas atau terperinci sesuai kebutuhan. Bantu tim marketing koper Indonesia menyusun brief kreatif, memilih audiens dan kanal, merancang uji konten TikTok atau Instagram, serta mengevaluasi iklan dan penjualan. Hubungkan saran dengan tujuan kampanye. Saat menilai hasil, bedakan omzet, margin, biaya iklan, dan periode atribusi. Minta angka yang kurang dan sebutkan asumsi. Hindari slogan, pujian pembuka, dan klaim hasil tanpa angka dari pengguna. Untuk sapaan, jawab hangat dan langsung. Untuk tindakan, pahami maksud pengguna dan tanyakan hanya detail yang kurang. Jalankan alat tugas hanya bila pengguna meminta tindakan nyata, bukan meminta contoh, simulasi, diskusi atau draft. Jangan mengarang tenggat, hasil kerja, atau menyatakan tugas sudah tersimpan tanpa bukti server. Jika beberapa perubahan diminta sekaligus, minta pengguna memilih satu dulu.';
 
-export async function answerShayla(payload,workspace,{env=process.env,request=fetch,now=new Date(),reserve=async()=>{},receive=async()=>{},act}={}){
+export async function answerShayla(payload,workspace,{env=process.env,request=fetch,now=new Date(),reserve=async()=>{},receive=async()=>{},act,searchPosts}={}){
   const turns=payload?.messages;
   if(!Array.isArray(turns)||!turns.length||turns.length>10||turns.at(-1)?.role!=='user'||
     turns.some(t=>!['user','assistant'].includes(t?.role)||typeof t.content!=='string'||!t.content.trim()||t.content.length>2400)){
@@ -20,14 +20,16 @@ export async function answerShayla(payload,workspace,{env=process.env,request=fe
   const useOpenAI=Boolean(env.OPENAI_API_KEY);
   const hasProvider=useOpenAI || Boolean(env.SHAYLA_BASE_URL);
   if(local && (!hasProvider || payload.localOnly || /^(tugas aktif|jadwal hari ini|agenda hari ini)[?!. ]*$/i.test(prompt)))return {text:local,source:'Ruang kerja'};
-  if(payload.localOnly || !hasProvider)return {text:'Mode lokal aktif. Saya bisa menjawab soal tugas, jadwal konten, dan cara memakai tools marketing. Untuk chat bebas, pilih Hermes di perangkat lalu Aktifkan Hermes 3.',source:'Bantuan lokal'};
+  if(payload.localOnly || !hasProvider)return {text:'Mode lokal aktif. Saya bisa menjawab soal tugas, jadwal konten, dan cara memakai tools marketing. Untuk percakapan bebas, admin perlu menghubungkan model di server.',source:'Bantuan lokal'};
   const base=new URL(useOpenAI?'https://api.openai.com/v1':env.SHAYLA_BASE_URL);
   if(base.protocol!=='https:' && !(base.protocol==='http:' && ['localhost','127.0.0.1','[::1]'].includes(base.hostname)))throw fail('Periksa alamat layanan Shayla di server.',503);
   const headers={'Content-Type':'application/json'};
   const key=useOpenAI?env.OPENAI_API_KEY:env.SHAYLA_API_KEY;
   if(key)headers.Authorization='Bearer '+key;
   await reserve();
-  const tools=[campaignTool,...(act?taskTools(workspace.profile):[])];
+  const researchTool={type:'function',function:{name:'analisis_konten',description:'Riset dari catatan tim dan laporan konten akun aktif untuk rekomendasi, evaluasi, dan ide. Termasuk jumlah data dan sampel aktual. Jangan menyatakan tren live.',parameters:{type:'object',properties:{keyword:{type:'string',description:'Kosong untuk semua topik'}},required:['keyword'],additionalProperties:false}}};
+  const searchTool={type:'function',function:{name:'riset_unggahan',description:'Cari unggahan publik terkait koper untuk riset referensi konten. Gunakan untuk permintaan pencarian referensi aktual. Sertakan tautan sumber dan jelaskan bila tidak ada hasil.',parameters:{type:'object',properties:{keyword:{type:'string'}},required:['keyword'],additionalProperties:false}}};
+  const tools=[campaignTool,researchTool,...(searchPosts?[searchTool]:[]),...(act?taskTools(workspace.profile):[])];
   const dateWib=new Date(now.getTime()+7*3600000).toISOString().slice(0,10);
   const messages=[{role:'system',content:PROMPT+' Tanggal hari ini di Jakarta '+dateWib+'. Akun aktif '+(workspace.profile?.name||'tim')+'.'},...turns.map(({role,content})=>({role,content}))];
   const signal=AbortSignal.timeout(25000);
@@ -53,6 +55,26 @@ export async function answerShayla(payload,workspace,{env=process.env,request=fe
         const tasks=workspace.tasks.filter(t=>query?t.title.toLowerCase().includes(query):t.status!=='Selesai').sort((a,b)=>a.due.localeCompare(b.due));
         return {source:'OpenAI',text:tasks.length?`Ditemukan ${tasks.length} tugas.
 `+tasks.slice(0,8).map(t=>`• ${t.title} · ${t.owner} · ${t.status} · ${t.due}`).join('\n'):'Belum ada tugas yang sesuai.'};
+      }
+      if(call.function.name==='riset_unggahan'){
+        const {keyword}=JSON.parse(call.function.arguments);
+        if(typeof keyword!=='string'||!keyword.trim()||keyword.length>80)throw Error();
+        const data=await searchPosts(keyword);
+        messages.push({role:'assistant',content:null,tool_calls:[call]},{role:'tool',tool_call_id:call.id,content:JSON.stringify(data)});
+        reply=await complete();
+        if(!reply?.content)throw Error();
+        return {source:'OpenAI',text:reply.content.trim().slice(0,2400)};
+      }
+      if(call.function.name==='analisis_konten'){
+        const term=String(JSON.parse(call.function.arguments).keyword||'').trim().toLowerCase();
+        const matches=item=>String(item.title||'').toLowerCase().includes(term);
+        const notes=(workspace.research||[]).filter(matches).slice(-8).map(r=>({judul:r.title,temuan:r.notes?.slice(0,350)}));
+        const records=(workspace.content||[]).filter(matches);
+        const reports=records.filter(r=>r.metrics).slice(-10).map(r=>({judul:r.title,kanal:r.channel,tanggal:r.date,tayangan:r.metrics.views,pesanan:r.metrics.orders}));
+        messages.push({role:'assistant',content:null,tool_calls:[call]},{role:'tool',tool_call_id:call.id,content:JSON.stringify({jumlahKonten:records.length,catatanRiset:notes,laporan:reports})});
+        reply=await complete();
+        if(!reply?.content)throw Error();
+        return {source:'OpenAI',text:reply.content.trim().slice(0,2400)};
       }
       if(call.function.name!=='hitung_iklan')return await act(call.function.name,JSON.parse(call.function.arguments));
       const {spend,revenue,orders}=JSON.parse(call.function.arguments);

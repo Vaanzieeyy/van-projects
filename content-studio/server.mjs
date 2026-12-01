@@ -10,7 +10,7 @@ import { studioHandler } from './handler.mjs';
 const root = fileURLToPath(new URL('.', import.meta.url));
 const dataDir = resolve(process.env.CONTENT_STUDIO_DATA || resolve(root, 'data'));
 const publicDir = resolve(root, 'public');
-const types = {'.ico':'image/x-icon','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.webp':'image/webp'};
+const types = {'.mp4':'video/mp4','.ico':'image/x-icon','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.webp':'image/webp'};
 const database = sqliteStore(dataDir);
 const accountRevision = process.env.STUDIO_ACCOUNT_REVISION || '1';
 const passwords = await localPasswords(database.get(), accountRevision);

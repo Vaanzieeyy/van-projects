@@ -50,7 +50,7 @@ export function accountAuth({store,passwords={},secureCookie=false,accountRevisi
     const token=tokenFrom(req);
     if (!token || db.accountRevision!==accountRevision) return null;
     const entry=db.sessions?.[hash(token)];
-    if (!entry || entry.expires<=Date.now()) return null;
+    if (!entry || !entry.tab || entry.tab!==hash(req.headers['x-marketing-tab']||'') || entry.expires<=Date.now()) return null;
     const role=db.accounts?.[entry.user]?.role;
     return safeUser(role) ? profiles[role] : null;
   }
@@ -78,12 +78,14 @@ export function accountAuth({store,passwords={},secureCookie=false,accountRevisi
       });
       throw error('Nama pengguna atau password salah.',401);
     }
+    const tab=req.headers['x-marketing-tab'];
+    if(typeof tab!=='string'|| !/^[a-f0-9-]{36}$/i.test(tab))throw error('Muat ulang panel login.',400);
     const token=randomBytes(32).toString('hex');
     await store().change(db=>{
       if (db.accountRevision!==accountRevision || db.accounts?.[user]?.passwordHash!==account.passwordHash) throw error('Akun baru saja diperbarui. Silakan masuk lagi.',401);
       const entries=Object.entries(db.sessions || {}).filter(([,entry])=>entry.expires>now).slice(-63);
       db.sessions=Object.fromEntries(entries);
-      db.sessions[hash(token)]={user,expires:now+sessionDuration};
+      db.sessions[hash(token)]={user,tab:hash(tab),expires:now+sessionDuration};
       logEvent(db,profiles[account.role],req,'Masuk');
       if (db.loginAttempts) delete db.loginAttempts[key];
     });

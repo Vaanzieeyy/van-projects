@@ -14,13 +14,14 @@
 <body>
   <section id="login-panel" class="login-panel" hidden>
     <div class="login-card">
-      <div class="login-art"><img src="/logo.png" alt="Metaverse Indonesia"><div><strong>Metaverse Koper</strong><span>Marketingku v1</span></div></div>
+      <div class="login-art"><video id="login-video" muted loop playsinline preload="none" poster="/hero.webp" aria-hidden="true"><source src="/login-loop.mp4" type="video/mp4"></video><button type="button" id="login-motion" aria-label="Jeda video">Jeda</button><img src="/logo.png" alt="Metaverse Indonesia"><div><strong>Metaverse Koper</strong><span>Marketingku v1</span></div></div>
       <div class="login-body">
         <h1>Masuk ke Marketingku v1</h1>
         <p>Masuk dengan akun pribadi. Waktu akses, IP koneksi, dan perubahan pekerjaan tercatat untuk ditinjau oleh kepala tim.</p>
         <form id="login-form">
           <label class="form-field"><span>Nama pengguna</span><input name="username" autocomplete="username" required maxlength="80"></label>
           <label class="form-field"><span>Password</span><input name="password" type="password" autocomplete="current-password" required maxlength="512"></label>
+          <div class="captcha-field"><label class="form-field">Kode verifikasi<img id="captcha-image" alt="Kode verifikasi lima karakter"><input name="captcha" inputmode="numeric" required autocomplete="off" maxlength="5" autocapitalize="characters"></label><button type="button" id="captcha-new" class="text-link">Ganti kode</button></div>
           <p id="login-error" class="dialog-error" role="alert" hidden></p>
           <button class="button primary" type="submit">Masuk</button>
         </form>

@@ -1,3 +1,5 @@
+import {issueCaptcha,checkCaptcha} from './captcha.mjs';
+import {vloggerView,changeVlogger} from './vlogger.mjs';
 import {executeTask} from './shayla-tasks.mjs';
 import {archiveMessage} from './chat-archive.mjs';
 import {answerShayla} from './shayla.mjs';
@@ -12,17 +14,17 @@ import { accountAuth } from './auth.mjs';
 function fail(message,status=400) {
   return Object.assign(new Error(message),{status});
 }
-async function body(request) {
+async function body(request,limit=32768) {
   let raw = '';
   if (typeof request.body === 'string') raw = request.body;
   else if (request.body !== undefined) raw = JSON.stringify(request.body);
   else {
     for await (const chunk of request) {
       raw += chunk;
-      if (raw.length > 32768) throw fail('Data terlalu besar.',413);
+      if (raw.length > limit) throw fail('Data terlalu besar.',413);
     }
   }
-  if (raw.length > 32768) throw fail('Data terlalu besar.',413);
+  if (raw.length > limit) throw fail('Data terlalu besar.',413);
   try {
     return JSON.parse(raw);
   } catch {
@@ -52,13 +54,33 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
           return send(200,{application:'Marketingku v1',environment:process.env.VERCEL_ENV || 'local',revision:process.env.VERCEL_GIT_COMMIT_SHA || null});
         }
         if (path==='/api/session' && req.method==='GET') return send(200,{profile:await auth.profile(req),demo:false});
+        if(path==='/api/captcha' && req.method==='GET')return send(200,await issueCaptcha(store()));
         if (path==='/api/login' && req.method==='POST') {
-          const login=await auth.login(req,await body(req));
+          const input=await body(req);
+          await checkCaptcha(store(),input);
+          const login=await auth.login(req,input);
           return send(200,{profile:login.profile},{'Set-Cookie':login.cookie});
         }
         if (path==='/api/logout' && req.method==='POST') return send(200,{ok:true},{'Set-Cookie':await auth.logout(req)});
         const viewer=await auth.profile(req);
         if (!viewer) throw fail('Silakan masuk terlebih dahulu.',401);
+        if(path==='/api/vloggers'){
+          const apply=(db,input)=>{
+            const actor=auth.profileIn(req,db);
+            if(!actor)throw fail('Silakan masuk lagi.',401);
+            if(req.method==='POST'){const item=changeVlogger(db,actor,input);logEvent(db,actor,req,item.title,{group:'vloggers'});}
+            return vloggerView(db,actor);
+          };
+          if(req.method==='GET')return send(200,apply(await store().get()));
+          if(req.method==='POST'){const input=await body(req,viewer.role==='head'?512000:32768);return send(200,await store().change(db=>apply(db,input)));}
+        }
+        if(path==='/api/head-sales' && req.method==='GET'){
+          const db=await store().get(),actor=auth.profileIn(req,db);
+          if(actor?.role!=='head')throw fail('Ringkasan ini khusus Head.',403);
+          const reports=db.content.filter(c=>c.metrics?.revenue!=null && c.metrics?.spend!=null);
+          const total=key=>reports.reduce((n,c)=>n+c.metrics[key],0);
+          return send(200,{count:reports.length,spend:total('spend'),revenue:total('revenue')});
+        }
         if(path==='/api/shayla/archive' && ['GET','DELETE'].includes(req.method)){
           const access=db=>{
             const actor=auth.profileIn(req,db);
@@ -73,6 +95,11 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
           const db=await store().get(), role=auth.profileIn(req,db);
           if(!role)throw fail('Sesi berakhir. Silakan masuk lagi.',401);
           return send(200,await answerShayla(input,workspaceState(db,role,false),{
+            searchPosts:async keyword=>{
+              const provider=social.dashboard().tiktokSearch?'TikTok':'PeerTube';
+              const result=await social.search({platform:provider,keyword,mode:'keyword',days:30});
+              return {platform:provider,diambil:result.fetchedAt,hasil:result.rows.slice(0,5).map(r=>({judul:r.title,sumber:r.url,tayangan:r.views,terbit:r.publishedAt}))};
+            },
             receive:content=>store().change(current=>{
               const actor=auth.profileIn(req,current);
               if(!actor)throw fail('Silakan masuk kembali.',401);

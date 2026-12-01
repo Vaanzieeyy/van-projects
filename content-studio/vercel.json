@@ -111,6 +111,18 @@
     {
       "source": "/api/shayla",
       "destination": "/api/studio?studioPath=shayla"
+    },
+    {
+      "source": "/api/captcha",
+      "destination": "/api/studio?studioPath=captcha"
+    },
+    {
+      "source": "/api/vloggers",
+      "destination": "/api/studio?studioPath=vloggers"
+    },
+    {
+      "source": "/api/head-sales",
+      "destination": "/api/studio?studioPath=head-sales"
     }
   ]
 }
