@@ -206,7 +206,7 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
     const rows=[...new Map(list.map(v=>[v.url,v])).values()].map(v=>{
       const n=['TikTok','PeerTube'].includes(platform)?v.views:v.comments;
       return {...v,publishedAt:new Date(v.date).toISOString(),rate:n===null?null:n/Math.max(1,(entry.time-v.date)/hour)};
-    }).sort((a,b)=>(b.rate??-1)-(a.rate??-1) || b.date-a.date);
+    }).sort((a,b)=>b.date-a.date || a.url.localeCompare(b.url));
     return {platform,mode,keyword:mode==='account'?'@'+keyword:platform==='Instagram'?'#'+tag:keyword,days,rows,nextCursor:raw.next && raw.next!==cursor?raw.next:null,sourceCount:raw.items.length,offTopic:usable.length-scoped.length,usableCount:scoped.length,fetchedAt:new Date(entry.time).toISOString()};
   }
   async function uploads(platform) {

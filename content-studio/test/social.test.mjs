@@ -9,11 +9,11 @@ test('keyword, periode dan kecepatan TikTok memakai hasil provider dan cache',as
   let calls=0;
   const service=socialService({env:{TIKAPI_KEY:'unit-test'},now:current,request:async(url,opts)=>{
     assert.equal(new URL(url).searchParams.get('query'),'koper');assert.equal(opts.headers['X-API-KEY'],'unit-test');calls++;
-    return Response.json({itemList:[make('12345678',1,100),make('12345679',10,500),make('12345670',48,9999)]});
+    return Response.json({itemList:[make('12345679',10,5000),make('12345678',1,100),make('12345670',48,9999)]});
   }});
   const q={platform:'TikTok',keyword:'koper',days:1};
   const result=await service.search(q);
-  assert.deepEqual(result.rows.map(v=>v.rate),[100,50]);
+  assert.deepEqual(result.rows.map(v=>v.rate),[100,500]);
   assert.equal(result.rows[0].comments,0);
   assert.equal((await service.search({...q,days:7})).rows.length,3);
   assert.equal((await service.search({...q,days:0.25})).rows.length,1);

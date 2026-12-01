@@ -1,5 +1,12 @@
 import {zipEntries} from './vlogger-xlsx.js';
-export async function readPromo(file){
+export async function readPromo(file,base={admin:16,ops:10}){
+  if(!file||file.size>8*1024*1024)throw Error('Pilih file hingga 8 MB.');
+  const ext=file.name.split('.').at(-1).toLowerCase();
+  if(ext==='csv'||ext==='pdf'){
+    const {parseCsv,readPdf}=await import('./promo-files.js');
+    return ext==='csv'?parseCsv(await file.text(),base):readPdf(file,base);
+  }
+  if(ext!=='xlsx')throw Error('Pilih file XLSX, CSV, atau PDF.');
   const read=await zipEntries(file);
   const book=await read('xl/workbook.xml'),rels=await read('xl/_rels/workbook.xml.rels');
   const sheet=[...book.getElementsByTagName('sheet')].find(s=>s.getAttribute('name')==='Daftar Harga');
@@ -42,7 +49,7 @@ export async function openPromo(slot,api,esc){
     draw();
   }
   function draw(){
-    slot.innerHTML='<form id="promo-form"><div class="vlogger-fields"><label class="form-field">Periode harga<input type="month" name="month" required></label><label class="form-field">Admin marketplace (%)<input name="admin" type="number" min="0" max="100" step="any" required></label><label class="form-field">Biaya operasional (%)<input name="ops" type="number" min="0" max="100" step="any" required></label></div><label class="form-field">Impor harga untuk bulan ini (.xlsx)<input type="file" name="book" accept=".xlsx"></label><p>Impor memakai lembar Daftar Harga. Periksa simulasi sebelum menyimpan periode ini.</p><div class="vlogger-scroll"><table><thead><tr>'+['Model / varian','Flash sale (Rp)','Diskon (Rp)','Modal (Rp)','Harga akhir','Admin','Operasional','Laba akhir','Margin'].map(s=>'<th>'+s+'</th>').join('')+'</tr></thead><tbody></tbody></table></div><p class="promo-summary"></p><button class="button primary">Simpan harga bulan ini</button><p role="status"></p></form>';
+    slot.innerHTML='<form id="promo-form"><div class="vlogger-fields"><label class="form-field">Periode harga<input type="month" name="month" required></label><label class="form-field">Admin marketplace (%)<input name="admin" type="number" min="0" max="100" step="any" required></label><label class="form-field">Biaya operasional (%)<input name="ops" type="number" min="0" max="100" step="any" required></label></div><label class="form-field">Impor harga untuk bulan ini (XLSX, CSV, PDF)<input type="file" name="book" accept=".xlsx,.csv,.pdf"></label><p>Excel memakai lembar Daftar Harga. Untuk CSV dan PDF teks, gunakan tabel dengan kolom Model, Varian, Harga flash sale, Diskon tambahan, dan Harga modal.</p><div class="vlogger-scroll"><table><thead><tr>'+['Model / varian','Flash sale (Rp)','Diskon (Rp)','Modal (Rp)','Harga akhir','Admin','Operasional','Laba akhir','Margin'].map(s=>'<th>'+s+'</th>').join('')+'</tr></thead><tbody></tbody></table></div><p class="promo-summary"></p><button class="button primary">Simpan harga bulan ini</button> <button type="button" class="button" data-export="csv">Unduh CSV</button> <button type="button" class="button" data-export="pdf">Unduh PDF</button><p role="status"></p></form>';
     const form=slot.querySelector('form'),f=form.elements,status=form.querySelector('[role=status]');
     f.month.value=month;f.admin.value=draft.admin;f.ops.value=draft.ops;
     form.querySelector('tbody').innerHTML=draft.rows.map((r,i)=>'<tr><th scope="row">'+esc(r.model+' · '+r.variant)+'</th>'+['price','discount','cost'].map((k,j)=>'<td><input style="width:8em" type="number" min="0" step="1" '+(k==='cost'?'':'required')+' aria-label="'+esc(['Harga','Diskon','Modal'][j]+' '+r.model+' '+r.variant)+'" data-row="'+i+'" data-field="'+k+'" value="'+esc(String(r[k]??''))+'"></td>').join('')+'<td></td><td></td><td></td><td></td><td></td></tr>').join('');
@@ -55,7 +62,7 @@ export async function openPromo(slot,api,esc){
         if(v.profit!==null){profit+=v.profit;revenue+=v.final;count++;}
       });
       form.querySelector('.promo-summary').textContent=count?('Simulasi 1 unit per varian · '+count+'/'+draft.rows.length+' varian bermodal · Laba Rp'+number(profit)+' · Margin gabungan '+number(revenue?profit/revenue*100:null)+(revenue?'%':'')):'Impor daftar harga atau lengkapi modal untuk menghitung laba.';
-      form.querySelector('button').disabled=!draft.rows.length;
+      form.querySelectorAll('button').forEach(button=>button.disabled=!draft.rows.length);
     }
     calc();
     form.oninput=e=>{
@@ -65,7 +72,13 @@ export async function openPromo(slot,api,esc){
       calc();status.textContent='Perubahan belum disimpan.';
     };
     f.month.onchange=()=>{if(f.month.value){month=f.month.value;selectMonth();}};
-    f.book.onchange=async()=>{try{const imported=await readPromo(f.book.files[0]);if(!form.isConnected)return;draft=imported;draw();slot.querySelector('[role=status]').textContent='Harga dari Excel siap diperiksa dan disimpan.';}catch(error){status.textContent=error.message;}};
+    form.onclick=async e=>{
+      const type=e.target.closest('[data-export]')?.dataset.export;
+      if(!type||!form.reportValidity())return;
+      try{const {downloadReport}=await import('./promo-files.js');await downloadReport(type,month,draft,calculatePromo);}
+      catch(error){status.textContent=error.message;}
+    };
+    f.book.onchange=async()=>{try{status.textContent='Membaca daftar harga…';const imported=await readPromo(f.book.files[0],{admin:draft.admin,ops:draft.ops});if(!form.isConnected)return;draft=imported;draw();slot.querySelector('[role=status]').textContent='Daftar harga siap diperiksa dan disimpan.';}catch(error){status.textContent=error.message;}};
     form.onsubmit=async e=>{
       e.preventDefault();const target=month;const button=form.querySelector('button');button.disabled=true;
       try{const saved=await api('/api/promo','POST',{...draft,month:target,revision:periods[target]?.revision??0});periods[target]=saved;if(form.isConnected)status.textContent='Harga '+target+' tersimpan.';}

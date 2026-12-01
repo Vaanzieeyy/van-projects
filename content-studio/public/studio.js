@@ -622,9 +622,9 @@ function searchLoading(platform){
   return '<p class="search-loading" role="status">Mencari unggahan di '+esc(platform)+'…</p>';
 }
 let typingTimer;
-const feed={topic:'koper',sort:'newest',queued:new Map(),seenPages:new Set(),platform:'TikTok',brand:'',result:null,message:'',pending:false,checked:0,generation:0};
+const feed={topic:'koper',seenPages:new Set(),platform:'TikTok',brand:'',result:null,message:'',pending:false,checked:0,generation:0};
 function resetFeed(){
-  Object.assign(feed,{queued:new Map(),seenPages:new Set(),result:null,message:'',pending:false,checked:0,generation:feed.generation+1});
+  Object.assign(feed,{seenPages:new Set(),result:null,message:'',pending:false,checked:0,generation:feed.generation+1});
 }
 function feedQuery(){
   const brand=db.competitors.find(b=>b.id===feed.brand);
@@ -644,10 +644,10 @@ function sourceLink({platform,mode,keyword}){
 function feedPage(){
   return heading('Pantau percakapan koper','Unggahan publik diperiksa setiap 60 detik selama halaman ini aktif. Pilih platform atau brand untuk mengganti pantauan.')+
     `<section class="direct-feed"><div class="feed-controls"><div class="feed-platforms" role="group" aria-label="Platform">${['TikTok','Instagram','Threads','X'].map(p=>`<button type="button" data-feed-platform="${p}" aria-pressed="${feed.platform===p}">${p}</button>`).join('')}</div>
-    <label>Urutkan <select id="feed-sort">${options([['newest','Terbaru dahulu'],['oldest','Terlama dahulu']],feed.sort)}</select></label><select id="feed-brand" aria-label="Brand kompetitor">${options([['','Topik koper'],...db.competitors.map(b=>[b.id,b.name])],feed.brand)}</select></div>
+    <select id="feed-brand" aria-label="Brand kompetitor">${options([['','Topik koper'],...db.competitors.map(b=>[b.id,b.name])],feed.brand)}</select></div>
     <form class="watch-search" id="feed-keyword"><label>Cari unggahan<input name="keyword" maxlength="80" required value="${esc(feed.topic)}"></label><button class="button primary">Cari</button></form>
     <details class="paste-video"><summary>Putar tautan video TikTok</summary><form class="watch-search" id="feed-paste"><label>Tautan lengkap TikTok<input type="url" name="url" required placeholder="https://www.tiktok.com/@akun/video/…"></label><button class="button">Putar video</button></form></details>
-    <div class="new-posts" id="feed-new"></div><div id="feed-stream">${feedStream()}</div></section>`;
+    <div id="feed-stream">${feedStream()}</div></section>`;
 }
 function tagTrends(rows){
   const counts=new Map();
@@ -659,12 +659,13 @@ function tagTrends(rows){
   if(!repeated.length)return '';
   return `<details class="tag-trends"><summary>Hashtag berulang di feed</summary><p>Dihitung dari ${rows.length} unggahan yang dimuat.</p><ul>${repeated.map(([tag,n])=>`<li><strong>${esc(tag)}</strong> · ${n} unggahan</li>`).join('')}</ul></details>`;
 }
+function byPublication(a,b){return b.date-a.date || a.url.localeCompare(b.url);}
 function isFreshFeedPost(post){return post.date>=Date.now()-86400000;}
 function feedStream(){
   const q=feedQuery(),r=feed.result;
   const source=`<a class="text-link" href="${esc(sourceLink(q))}" target="_blank" rel="noopener noreferrer">Buka ${q.mode==='account'?'profil':'pencarian'} di ${q.platform} ↗</a>`;
   const note=db.demo?'Buka platform untuk melihat unggahan terbaru dari versi offline.':feed.message;
-  const rows=(r?.rows||[]).filter(isFreshFeedPost).sort((a,b)=>feed.sort==='oldest'?a.date-b.date:b.date-a.date);
+  const rows=(r?.rows||[]).filter(isFreshFeedPost).sort(byPublication);
   return `<div class="feed-source"><div><strong>${esc(q.mode==='account'?'@'+q.keyword:q.keyword)}</strong><small>${r?'Diambil '+completedDate(r.fetchedAt):'Sumber · '+q.platform}</small></div>${source}</div>
   ${q.platform==='PeerTube'?'<p class="social-caption">Video publik dari indeks Sepia Search · tanpa token.</p>':q.platform==='TikTok via Bluesky'?'<p class="social-caption">Tautan video TikTok yang dibagikan di Bluesky · waktu dan penulis mengacu pada postingan Bluesky.</p>':''}
   ${feed.pending?searchLoading(q.platform):''}
@@ -683,9 +684,7 @@ function drawFeed(){
   if(!slot || !db)return;
   const anchor=[...slot.querySelectorAll('.stream-post')].find(el=>el.getBoundingClientRect().bottom>70);
   const offset=anchor?.getBoundingClientRect().top;
-  for(const [url,post] of feed.queued)if(!isFreshFeedPost(post))feed.queued.delete(url);
   updateStream(slot,feedStream());
-  document.querySelector('#feed-new').innerHTML=feed.queued.size?`<button class="button primary" data-feed-new>Tampilkan ${feed.queued.size} unggahan baru</button>`:'';
   if(anchor && window.scrollY>100){
     const node=[...slot.querySelectorAll('.stream-post')].find(el=>el.dataset.permalink===anchor.dataset.permalink);
     if(node)window.scrollBy(0,node.getBoundingClientRect().top-offset);
@@ -703,10 +702,7 @@ async function startFeed(force=false,more=false){
     const old=feed.result;
     if(old){
       const posts=new Map(old.rows.filter(isFreshFeedPost).map(post=>[post.url,post]));
-      for(const post of result.rows){
-        if(!more && !posts.has(post.url) && (window.scrollY>100||document.querySelector('.media-rail')?.scrollTop>30))feed.queued.set(post.url,post);
-        else{posts.set(post.url,post);feed.queued.delete(post.url);}
-      }
+      for(const post of result.rows)posts.set(post.url,post);
       result.rows=[...posts.values()];
       if(more){
         feed.seenPages.add(cursor);
@@ -736,14 +732,14 @@ window.addEventListener('scroll',()=>{
 setInterval(()=>startFeed(true),60000);
 document.addEventListener('visibilitychange',()=>startFeed());
 
-const socialView = {pageTrail:[],brand:'roaming',platform:'TikTok',days:1,keyword:'koper',sort:'newest',auto:true,pending:false,request:null,data:null,error:'',generation:0};
+const socialView = {seenPages:new Set(),brand:'roaming',platform:'TikTok',days:1,keyword:'koper',auto:true,pending:false,request:null,data:null,error:'',generation:0};
 const metricText = n => n==null?'—':number.format(n);
 const compactMetrics = new Intl.NumberFormat('id-ID',{notation:'compact',maximumFractionDigits:1});
 const socialPage = () => db && page()==='riset' && ['social','competitor'].includes(researchTab);
 const socialBrand = () => db?.competitors?.find(v=>v.id===socialView.brand) ?? db?.competitors?.[0];
 function resetSocial() {
   socialView.generation++;
-  Object.assign(socialView,{request:null,data:null,error:'',pending:false,pageTrail:[]});
+  Object.assign(socialView,{request:null,data:null,error:'',pending:false,seenPages:new Set()});
 }
 let platformConfig;
 let loadingConfig=false;
@@ -798,11 +794,8 @@ function socialResults() {
   const basis=['TikTok','PeerTube'].includes(result.platform)?'tayangan':'komentar';
   const movement=result.rows.some(v=>v.gain!=null);
   const display=result.rows.map((v,index)=>({v,index}));
-  if(['newest','oldest'].includes(s.sort))display.sort((a,b)=>s.sort==='newest'?b.v.date-a.v.date:a.v.date-b.v.date);
-  if(s.sort==='recent' && movement)display.sort((a,b)=>(b.v.gain??-Infinity)-(a.v.gain??-Infinity));
   return `${s.pending?searchLoading(s.platform):''}<div class="social-summary"><strong>${esc(result.keyword)} · ${result.rows.length} unggahan</strong><span>${completedDate(result.fetchedAt)} · ${result.days?(result.days*24)+' jam terakhir':'Semua tanggal'}</span></div>
     ${s.error?'<p class="feed-notice" role="status">'+esc(s.error)+'</p>':''}
-    <div class="sort-tools"><label>Urutkan <select id="social-sort" aria-label="Urutkan hasil"><option value="newest" ${s.sort==='newest'?'selected':''}>Terbaru dahulu</option><option value="oldest" ${s.sort==='oldest'?'selected':''}>Terlama dahulu</option><option value="average" ${s.sort==='average'?'selected':''}>Rata-rata per jam sejak terbit</option><option value="recent" ${movement?'':'disabled'} ${movement && s.sort==='recent'?'selected':''}>Kenaikan sejak pembaruan terakhir</option></select></label></div>
     <p class="social-caption">${movement?'Selisih pada kartu membandingkan dua pembaruan dari sumber yang sama.':'Kenaikan terbaru tersedia setelah dua pembaruan untuk unggahan yang sama.'} Rata-rata ${basis} memakai pembagi minimal satu jam.</p>
     ${nativeSearch()}<div class="post-grid media-rail" tabindex="0" aria-label="Geser hasil riset">${display.map(({v,index})=>{
       const brief=db.research.find(r=>r.source===v.url);
@@ -816,7 +809,7 @@ function socialResults() {
         <p>${esc(v.title)}</p>${textOnly?`<a class="text-link" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">Buka unggahan asli</a>`:''}<div class="post-stats">${details.map(([label,n])=>`<span title="${esc(label)}"><b>${compactMetrics.format(n)}</b> ${label}</span>`).join('')}</div>
         <div class="post-rate">${v.rate==null?'Laju belum tersedia':number.format(Math.round(v.rate*10)/10)+' '+basis+'/jam'}${v.gain==null?'':`<small>${v.gain>0?'+':''}${number.format(v.gain)} ${basis} dalam ${v.minutes} menit</small>`}</div>
         ${brief?action('research',brief.id,'Lihat catatan'):editable()?`<button class="button" data-save-post="${index}">Simpan ke riset</button>`:''}</div></article>`;
-    }).join('')}</div>${s.pageTrail.length?'<button class="button" data-prev-page>Halaman sebelumnya</button>':''}${result.nextCursor?'<button class="button" data-next-page>Halaman berikutnya</button>':''}${result.rows.length?'':`<div class="empty"><p>${result.sourceCount===0?'Platform mengembalikan daftar kosong untuk pencarian ini.':result.offTopic && !result.usableCount?'Hasil yang ditemukan belum menunjukkan konteks koper perjalanan.':result.usableCount===0?'Platform mengirim hasil, tetapi tautan atau waktu terbitnya belum dapat divalidasi.':number.format(result.usableCount)+' hasil dengan tanggal terbit yang valid berada di luar periode pilihan.'}</p>${result.days<3 && result.usableCount?'<button type="button" class="button" data-expand-period>Perluas ke 72 jam</button>':''}</div>`}`;
+    }).join('')}</div>${result.nextCursor?'<button class="button" data-next-page>Muat unggahan lainnya</button>':''}${result.rows.length?'':`<div class="empty"><p>${result.sourceCount===0?'Platform mengembalikan daftar kosong untuk pencarian ini.':result.offTopic && !result.usableCount?'Hasil yang ditemukan belum menunjukkan konteks koper perjalanan.':result.usableCount===0?'Platform mengirim hasil, tetapi tautan atau waktu terbitnya belum dapat divalidasi.':number.format(result.usableCount)+' hasil dengan tanggal terbit yang valid berada di luar periode pilihan.'}</p>${result.days<3 && result.usableCount?'<button type="button" class="button" data-expand-period>Perluas ke 72 jam</button>':''}</div>`}`;
 }
 function socialDiscovery() {
   const competitor=researchTab==='competitor';
@@ -836,14 +829,15 @@ function socialDiscovery() {
 }
 async function runSocial(input) {
   const gen=++socialView.generation;
-  socialView.request=input; socialView.pending=true; socialView.error='';
+  if(!input.cursor)socialView.request=input;
+  socialView.pending=true; socialView.error='';
   const draw=()=>{const el=document.querySelector('#social-results');if(el && gen===socialView.generation)updateStream(el,socialResults());};
   draw();
   try {
     const result=await searchPosts(input);
     if(gen===socialView.generation) {
       const old=socialView.data;
-      if(old && old.fetchedAt===result.fetchedAt)return;
+      if(!input.cursor && old && old.fetchedAt===result.fetchedAt)return;
       if(old){
         const minutes=(Date.parse(result.fetchedAt)-Date.parse(old.fetchedAt))/60000;
         const metric=['TikTok','PeerTube'].includes(result.platform)?'views':'comments';
@@ -855,6 +849,16 @@ async function runSocial(input) {
           }
         }
       }
+      if(old){
+        const cutoff=Date.now()-input.days*86400000;
+        const posts=new Map(old.rows.filter(v=>v.date>=cutoff).map(v=>[v.url,v]));
+        for(const post of result.rows)posts.set(post.url,post);
+        result.rows=[...posts.values()];
+        if(input.cursor){socialView.seenPages.add(input.cursor);result.fetchedAt=old.fetchedAt;}
+        else if(socialView.seenPages.size)result.nextCursor=old.nextCursor;
+        if(socialView.seenPages.has(result.nextCursor))result.nextCursor=null;
+      }
+      result.rows.sort(byPublication);
       socialView.data=result;
     }
   } catch(error) {
@@ -1339,32 +1343,15 @@ app.addEventListener('click',e=>{
 
   if(target.hasAttribute('data-cancel-video')){videoJob?.abort();return;}
   if(target.hasAttribute('data-feed-more')){startFeed(true,true);return;}
-  if(target.hasAttribute('data-feed-new')){
-    feed.result.rows.push(...feed.queued.values());feed.queued.clear();drawFeed();document.querySelector('.direct-feed').scrollIntoView();return;
-  }
   if(target.dataset.watch){feed.platform=target.dataset.watch;resetFeed();location.hash='feed';return;}
   if(target.dataset.playUrl){const src=playerUrl(target.dataset.playUrl,target.dataset.playerPlatform);if(src)playVideo(src);return;}
   if(target.hasAttribute('data-feed-refresh')){startFeed(true);return;}
   if(target.dataset.researchTab) {resetSocial();researchTab=target.dataset.researchTab;render();return;}
   if(target.dataset.decision){saveProfile({action:target.dataset.decision,user:target.dataset.user,requestId:target.dataset.request});return;}
   if(target.hasAttribute('data-photo-remove')){saveProfile({action:'photo',photo:''});return;}
-  if(target.hasAttribute('data-prev-page') || target.hasAttribute('data-next-page')){
-    if(socialView.pending || !socialView.request)return;
-    const back=target.hasAttribute('data-prev-page'), trail=[...socialView.pageTrail];
-    const cursor=back?trail.pop():socialView.data.nextCursor;
-    if(!back)trail.push(socialView.request.cursor||'');
-    const request={...socialView.request,cursor};
-    const prev=socialView.data,prior=socialView.request;
-    resetSocial();socialView.pageTrail=trail;
-    runSocial(request).then(()=>{
-      if(!socialView.data && socialView.error && socialView.generation===generation){
-        socialView.data=prev;socialView.request=prior;
-        if(back)trail.push(cursor);else trail.pop();
-        document.querySelector('#social-results')?.replaceChildren();
-        if(socialPage())render();
-      }
-    });
-    const generation=socialView.generation;
+  if(target.hasAttribute('data-next-page')){
+    if(!socialView.pending && socialView.data?.nextCursor && socialView.request)
+      runSocial({...socialView.request,cursor:socialView.data.nextCursor});
     return;
   }
   if(target.hasAttribute('data-expand-period')){
@@ -1411,9 +1398,7 @@ app.addEventListener('change',e=>{
   if(e.target.id==='profile-photo'){uploadPhoto(e.target.files[0]);return;}
   if(e.target.id==='tracker-stage'){trackerStage=e.target.value;document.querySelector('#tracker-rows').innerHTML=trackerRows();return;}
   if(e.target.id==='activity-actor'){auditActor=e.target.value;loadActivity();return;}
-  if(e.target.id==='feed-sort'){feed.sort=e.target.value;drawFeed();return;}
   if(e.target.id==='feed-brand'){feed.brand=e.target.value;resetFeed();render();return;}
-  if(e.target.id==='social-sort') {socialView.sort=e.target.value;document.querySelector('#social-results').innerHTML=socialResults();return;}
   if(e.target.id==='social-auto'){socialView.auto=e.target.checked;return;}
   if(e.target.id==='social-platform' || e.target.id==='social-days'){
     if(e.target.id==='social-platform')socialView.platform=e.target.value;
