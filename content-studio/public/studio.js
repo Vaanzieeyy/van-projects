@@ -320,8 +320,43 @@ function clearVideoTool(){
 
 let shaylaTurns=[],shaylaBusy=false,shaylaEpoch=0;
 const chatTime=new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta'});
+function formatReplyInline(line){
+  const tokens=/\*\*([^*\n]+)\*\*|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|`([^`\n]+)`/g;
+  let html='',start=0;
+  for(const match of line.matchAll(tokens)){
+    html+=esc(line.slice(start,match.index));
+    if(match[1])html+='<strong>'+esc(match[1])+'</strong>';
+    else if(match[4])html+='<code>'+esc(match[4])+'</code>';
+    else html+='<a href="'+esc(match[3])+'" target="_blank" rel="noopener noreferrer">'+esc(match[2])+'</a>';
+    start=match.index+match[0].length;
+  }
+  return html+esc(line.slice(start));
+}
+function formatReply(content){
+  const parts=[];
+  let list='',paragraph=[];
+  function flush(){
+    if(paragraph.length){parts.push('<p>'+paragraph.join('<br>')+'</p>');paragraph=[];}
+    if(list){parts.push('</'+list+'>');list='';}
+  }
+  for(const raw of content.split(/\r?\n/)){
+    const line=raw.trim();
+    if(!line || /^(?:---+|\*\*\*+)$/.test(line)){flush();continue;}
+    const item=/^(?:(\d{1,3})[.)]|[-*•])\s+(.+)$/.exec(line);
+    if(item){
+      const tag=item[1]?'ol':'ul';
+      if(list!==tag){flush();parts.push(tag==='ol'?'<ol start="'+Number(item[1])+'">':'<ul>');list=tag;}
+      parts.push('<li>'+formatReplyInline(item[2])+'</li>');continue;
+    }
+    if(list)flush();
+    const title=/^#{1,6}\s+(.+)$/.exec(line);
+    if(title){flush();parts.push('<h3>'+formatReplyInline(title[1])+'</h3>');}
+    else paragraph.push(formatReplyInline(line));
+  }
+  flush();return '<div class="reply-body">'+parts.join('')+'</div>';
+}
 function chatMessages(){
-  return shaylaTurns.map(t=>`<article class="chat-turn ${t.role}"><strong>${t.role==='user'?'Anda':'Shayla · Assistant Marketing'}</strong><p>${esc(t.content)}</p>${t.taskId?'<a class="text-link" href="#tugas">Lihat daftar tugas</a>':''}<time datetime="${t.at}">${chatTime.format(new Date(t.at))} WIB</time></article>`).join('')+(shaylaBusy?'<p class="waiting-response" role="status">Shayla sedang menjawab…</p>':'');
+  return shaylaTurns.map(t=>`<article class="chat-turn ${t.role}"><strong>${t.role==='user'?'Anda':'Shayla · Assistant Marketing'}</strong>${t.role==='user'?'<p>'+esc(t.content)+'</p>':formatReply(t.content)}${t.taskId?'<a class="text-link" href="#tugas">Lihat daftar tugas</a>':''}<time datetime="${t.at}">${chatTime.format(new Date(t.at))} WIB</time></article>`).join('')+(shaylaBusy?'<p class="waiting-response" role="status">Shayla sedang menjawab…</p>':'');
 }
 function chatPanel(){
   return `<section class="panel shayla-chat"><p class="chat-provider">Assistant Marketing</p><div class="chat-actions">${['Riset konten koper','Evaluasi konten tayang','Rekomendasikan konten berikutnya',assignable()?'Bantu buat tugas untuk Reva':'Bantu perbarui status tugas'].map(q=>`<button class="button" data-ask-shayla="${q}">${q}</button>`).join('')}<button class="button" data-show-archive>Arsip saya</button><button class="button" data-clear-shayla>Hapus riwayat</button></div>
@@ -357,7 +392,7 @@ async function askShayla(message){
     const sources=['OpenAI','Gateway tim','Ruang kerja'];
     for(let i=1;i<shaylaTurns.length-1;i++){
       const response=shaylaTurns[i],question=shaylaTurns[i-1];
-      if(sources.includes(response.source) && question.role==='user')messages.push({role:'user',content:question.content},{role:'assistant',content:response.content});
+      if(sources.includes(response.source) && question.role==='user')messages.push({role:'user',content:question.content},{role:'assistant',content:response.content.slice(0,2400)});
     }
     messages.splice(0,Math.max(0,messages.length-8));messages.push({role:'user',content:message});
     let result=await api('/api/shayla','POST',{requestId:crypto.randomUUID(),messages});

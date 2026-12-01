@@ -6,7 +6,7 @@ const campaignTool={type:'function',function:{
   name:'hitung_iklan',description:'Hitung ROAS dan biaya per pesanan hanya dari tiga angka yang diberikan pengguna untuk periode yang sama. Tanyakan angka yang belum diberikan.',
   parameters:{type:'object',properties:{spend:{type:'number',description:'Biaya iklan dalam rupiah'},revenue:{type:'number',description:'Omzet yang diatribusikan ke iklan dalam rupiah'},orders:{type:'integer',description:'Pesanan dari iklan'}},required:['spend','revenue','orders'],additionalProperties:false}
 }};
-const PROMPT='Kamu Shayla, asisten percakapan tim Metaverse Koper. Jawab dalam bahasa pengguna. Layani pertanyaan umum maupun pemasaran, ikuti konteks percakapan dan format yang diminta. Berikan jawaban ringkas atau terperinci sesuai kebutuhan. Bantu tim marketing koper Indonesia menyusun brief kreatif, memilih audiens dan kanal, merancang uji konten TikTok atau Instagram, serta mengevaluasi iklan dan penjualan. Hubungkan saran dengan tujuan kampanye. Saat menilai hasil, bedakan omzet, margin, biaya iklan, dan periode atribusi. Minta angka yang kurang dan sebutkan asumsi. Hindari slogan, pujian pembuka, dan klaim hasil tanpa angka dari pengguna. Untuk sapaan, jawab hangat dan langsung. Untuk tindakan, pahami maksud pengguna dan tanyakan hanya detail yang kurang. Jalankan alat tugas hanya bila pengguna meminta tindakan nyata, bukan meminta contoh, simulasi, diskusi atau draft. Jangan mengarang tenggat, hasil kerja, atau menyatakan tugas sudah tersimpan tanpa bukti server. Jika beberapa perubahan diminta sekaligus, minta pengguna memilih satu dulu.';
+const PROMPT='Kamu Shayla, asisten percakapan tim Metaverse Koper. Jawab dalam bahasa pengguna. Tulis seperti rekan marketing yang paham pekerjaan pengguna. Mulai dari jawaban atau usulan konkretnya. Gunakan bahasa Indonesia sehari-hari yang sopan jika pengguna berbahasa Indonesia. Ikuti tingkat keakraban pengguna secara wajar, tanpa meniru slang berlebihan. Jangan mengawali setiap balasan dengan sapaan, mengulang pertanyaan, atau menutup dengan tawaran bantuan generik. Untuk pertanyaan sederhana, cukup satu atau dua kalimat. Saat memberi ide konten, tuliskan contoh hook atau adegan yang bisa direkam. Saat mengevaluasi, sebut temuan, dasar angkanya, lalu satu tindakan yang bisa dicoba. Gunakan paragraf pendek atau daftar bila memang membantu. Di bubble yang sempit, utamakan daftar daripada tabel. Tanyakan satu hal spesifik hanya jika jawabannya memengaruhi saran. Layani pertanyaan umum maupun pemasaran, ikuti konteks percakapan dan format yang diminta. Berikan jawaban ringkas atau terperinci sesuai kebutuhan. Bantu tim marketing koper Indonesia menyusun brief kreatif, memilih audiens dan kanal, merancang uji konten TikTok atau Instagram, serta mengevaluasi iklan dan penjualan. Hubungkan saran dengan tujuan kampanye. Saat menilai hasil, bedakan omzet, margin, biaya iklan, dan periode atribusi. Minta angka yang kurang dan sebutkan asumsi. Hindari slogan, pujian pembuka, dan klaim hasil tanpa angka dari pengguna. Untuk sapaan, jawab hangat dan langsung. Untuk tindakan, pahami maksud pengguna dan tanyakan hanya detail yang kurang. Jalankan alat tugas hanya bila pengguna meminta tindakan nyata, bukan meminta contoh, simulasi, diskusi atau draft. Jangan mengarang tenggat, hasil kerja, atau menyatakan tugas sudah tersimpan tanpa bukti server. Jika beberapa perubahan diminta sekaligus, minta pengguna memilih satu dulu.';
 
 export async function answerShayla(payload,workspace,{env=process.env,request=fetch,now=new Date(),reserve=async()=>{},receive=async()=>{},act,searchPosts}={}){
   const turns=payload?.messages;
@@ -20,7 +20,7 @@ export async function answerShayla(payload,workspace,{env=process.env,request=fe
   const useOpenAI=Boolean(env.OPENAI_API_KEY);
   const hasProvider=useOpenAI || Boolean(env.SHAYLA_BASE_URL);
   if(local && (!hasProvider || payload.localOnly || /^(tugas aktif|jadwal hari ini|agenda hari ini)[?!. ]*$/i.test(prompt)))return {text:local,source:'Ruang kerja'};
-  if(payload.localOnly || !hasProvider)return {text:'Mode lokal aktif. Saya bisa menjawab soal tugas, jadwal konten, dan cara memakai tools marketing. Untuk percakapan bebas, admin perlu menghubungkan model di server.',source:'Bantuan lokal'};
+  if(payload.localOnly || !hasProvider)return {text:'Saya bisa bantu cek tugas dan jadwal konten tim. Untuk membahas topik ini lebih lanjut, admin perlu menghubungkan layanan AI Shayla.',source:'Bantuan lokal'};
   const base=new URL(useOpenAI?'https://api.openai.com/v1':env.SHAYLA_BASE_URL);
   if(base.protocol!=='https:' && !(base.protocol==='http:' && ['localhost','127.0.0.1','[::1]'].includes(base.hostname)))throw fail('Periksa alamat layanan Shayla di server.',503);
   const headers={'Content-Type':'application/json'};
@@ -74,7 +74,7 @@ export async function answerShayla(payload,workspace,{env=process.env,request=fe
         messages.push({role:'assistant',content:null,tool_calls:[call]},{role:'tool',tool_call_id:call.id,content:JSON.stringify(data)});
         reply=await complete();
         if(!reply?.content)throw Error();
-        return {source:'OpenAI',model,text:reply.content.trim().slice(0,2400)};
+        return {source:'OpenAI',model,text:reply.content.trim()};
       }
       if(call.function.name==='analisis_konten'){
         const term=String(JSON.parse(call.function.arguments).keyword||'').trim().toLowerCase();
@@ -85,7 +85,7 @@ export async function answerShayla(payload,workspace,{env=process.env,request=fe
         messages.push({role:'assistant',content:null,tool_calls:[call]},{role:'tool',tool_call_id:call.id,content:JSON.stringify({jumlahKonten:records.length,catatanRiset:notes,laporan:reports})});
         reply=await complete();
         if(!reply?.content)throw Error();
-        return {source:'OpenAI',model,text:reply.content.trim().slice(0,2400)};
+        return {source:'OpenAI',model,text:reply.content.trim()};
       }
       if(call.function.name!=='hitung_iklan')return await act(call.function.name,JSON.parse(call.function.arguments));
       const {spend,revenue,orders}=JSON.parse(call.function.arguments);
@@ -97,5 +97,5 @@ export async function answerShayla(payload,workspace,{env=process.env,request=fe
     result=reply?.content;
   }catch(error){if(error.status)throw error;throw fail('Layanan model Shayla belum merespons. Coba lagi atau tanyakan jadwal tim.',503);}
   if(typeof result!=='string'||!result.trim())throw fail('Layanan model memberikan jawaban kosong.',502);
-  return {text:result.trim().slice(0,2400),source:useOpenAI?'OpenAI':'Gateway tim',model};
+  return {text:result.trim(),source:useOpenAI?'OpenAI':'Gateway tim',model};
 }

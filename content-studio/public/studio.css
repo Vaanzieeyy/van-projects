@@ -294,3 +294,9 @@ button:not(:disabled):active,.tool-list a:active{transform:translateY(1px)}
 dialog[open]{animation:panel-enter .15s ease-out}
 button[aria-busy=true]:before,.waiting-response:before{content:"";display:inline-block;width:.85em;height:.85em;margin-right:.55em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-.1em;animation:wait-spin .75s linear infinite}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}button:not(:disabled):active,.tool-list a:active{transform:none}}
+.chat-turn .reply-body{margin-top:5px;line-height:1.55;overflow-wrap:anywhere}
+.reply-body>:first-child{margin-top:0}.reply-body>:last-child{margin-bottom:0}
+.chat-turn .reply-body p,.chat-turn .reply-body h3,.chat-turn .reply-body ul,.chat-turn .reply-body ol{margin:0 0 .6em}
+.chat-turn .reply-body p{white-space:normal}.chat-turn .reply-body strong,.chat-turn .reply-body h3{font-size:inherit;font-weight:650}
+.reply-body ul,.reply-body ol{padding-inline-start:1.4em}.reply-body li+li{margin-top:.35em}
+.reply-body a{color:#174f9e;text-decoration:underline;text-underline-offset:2px}

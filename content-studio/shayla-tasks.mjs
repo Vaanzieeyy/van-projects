@@ -37,7 +37,11 @@ export function executeTask(db,profile,req,requestId,operation,args){
   }
   const task=applyChange(db,path,create?'POST':'PUT',input,randomUUID,profile);
   logEvent(db,profile,req,create?'Buat tugas melalui Shayla':'Ubah status melalui Shayla',{group:'tasks',target:task.id,title:task.title,after:task.status,...(before?{before}:{})});
-  const reply={source:'OpenAI',taskId:task.id,text:`${create?'Tugas tersimpan':'Status diperbarui'} · ${task.title}\nPIC: ${task.owner}\nTenggat: ${task.due}\nStatus: ${task.status}`};
+  const due=new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(task.due+'T00:00:00Z'));
+  const text=create
+    ? `Sudah saya tambahkan ke daftar tugas ${task.owner}: “${task.title}”. Tenggatnya ${due}.`
+    : `Status “${task.title}” sudah saya ubah menjadi **${task.status}**.`;
+  const reply={source:'OpenAI',taskId:task.id,text};
   receipts[profile.id]=[...previous.slice(-63),{requestId,reply}];
   return reply;
 }
