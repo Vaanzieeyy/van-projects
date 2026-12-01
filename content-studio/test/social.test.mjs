@@ -16,6 +16,7 @@ test('keyword, periode dan kecepatan TikTok memakai hasil provider dan cache',as
   assert.deepEqual(result.rows.map(v=>v.rate),[100,50]);
   assert.equal(result.rows[0].comments,0);
   assert.equal((await service.search({...q,days:7})).rows.length,3);
+  assert.equal((await service.search({...q,days:0.25})).rows.length,1);
   assert.equal(calls,1);
 });
 test('akun Instagram dan hashtag menggunakan jalur terpisah',async()=>{
@@ -30,6 +31,7 @@ test('akun Instagram dan hashtag menggunakan jalur terpisah',async()=>{
   assert.equal((await service.search({platform:'Instagram',keyword:'koper kabin'})).rows[0].rate,1);
   assert.equal(calls[0].searchParams.get('q'),'koperkabin');
   assert.equal((await service.search({platform:'Instagram',keyword:'tokokoper',mode:'account'})).rows[0].author,'tokokoper');
+  assert.ok(calls[1].pathname.endsWith('/recent_media'));
   assert.equal(calls.length,3);
 });
 test('snapshot TikTok menyimpan nol, pemisahan hari WIB dan menolak binding kadaluarsa',async()=>{

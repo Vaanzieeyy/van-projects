@@ -73,7 +73,7 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
   async function search(input) {
     const {platform,days=0,mode='keyword'}=input??{};
     const keyword=String(input?.keyword??'').trim().replace(/^#/,'');
-    if (!['keyword','account'].includes(mode) || !platforms.includes(platform) || !keyword || keyword.length>80 || ![0,1,7,30].includes(days)) throw fail('Pilih platform, kata kunci 1–80 karakter, dan rentang waktu.');
+    if (!['keyword','account'].includes(mode) || !platforms.includes(platform) || !keyword || keyword.length>80 || ![0,0.25,1,3,7,30].includes(days)) throw fail('Pilih platform, kata kunci 1–80 karakter, dan rentang waktu.');
     if(mode==='account' && !/^[A-Za-z0-9._]{1,30}$/.test(keyword)) throw fail('Masukkan handle akun tanpa @.');
     const tag=keyword.replace(/\s+/gu,'');
     if (platform==='Instagram' && mode==='keyword' && !/^[\p{L}\p{N}_]+$/u.test(tag)) throw fail('Hashtag Instagram hanya dapat menggunakan huruf, angka, dan garis bawah.');
@@ -164,7 +164,7 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
             const tags=await graph('ig_hashtag_search',{user_id:igId,q:tag});
             const id=tags.data?.[0]?.id;
             if (!validId(id)) return {items:[]};
-            const response=await withChildren(extra=>graph(id+'/top_media',{user_id:igId,fields:'id,caption,permalink,timestamp,media_type,media_url,like_count,comments_count'+extra,limit:50,...(cursor?{after:cursor}:{})}));
+            const response=await withChildren(extra=>graph(id+'/recent_media',{user_id:igId,fields:'id,caption,permalink,timestamp,media_type,media_url,like_count,comments_count'+extra,limit:50,...(cursor?{after:cursor}:{})}));
             paging=response.paging;
             records=response.data;
           }
@@ -202,7 +202,7 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
     try {raw=await entry.promise;} catch(error){if(memo.get(key)===entry)memo.delete(key);throw error;}
     const usable=raw.items.filter(v=>v.url && Number.isFinite(v.date) && v.date>0 && v.date<=entry.time);
     const scoped=mode==='keyword' && /\bkoper/i.test(keyword)?usable.filter(v=>luggageMatch(v.title)):usable;
-    const list=days===0?scoped:scoped.filter(v=>v.date>=entry.time-days*24*hour);
+    const list=days===0?scoped:scoped.filter(v=>v.date>=start-days*24*hour);
     const rows=[...new Map(list.map(v=>[v.url,v])).values()].map(v=>{
       const n=['TikTok','PeerTube'].includes(platform)?v.views:v.comments;
       return {...v,publishedAt:new Date(v.date).toISOString(),rate:n===null?null:n/Math.max(1,(entry.time-v.date)/hour)};
