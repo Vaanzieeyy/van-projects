@@ -51,3 +51,20 @@ test('server expires idle sessions and ordinary polling does not renew them',asy
   entry.lastActive=Date.now()-3600001;assert.equal(await auth.profile(req),null);
   await assert.rejects(auth.touch(req),{status:401});
 });
+
+test('diagnostik koneksi hanya tersedia untuk Head melalui server',async()=>{
+  const {studioHandler}=await import('../handler.mjs');
+  const state={},store=()=>({get:()=>structuredClone(state),change:fn=>fn(state)});
+  const passwords={vanza:randomBytes(18).toString('hex'),reva:randomBytes(18).toString('hex')};
+  const auth=accountAuth({store,passwords});
+  const handler=studioHandler({store,passwords});
+  for(const username of ['reva','vanza']){
+    const req={method:'GET',url:'/api/social/status',headers:{'x-marketing-tab':'12345678-1234-1234-1234-123456789012'}};
+    const session=await auth.login(req,{username,password:passwords[username]});
+    req.headers.cookie=session.cookie.split(';')[0];
+    const res={writeHead(status){this.status=status;return this;},end(body){this.body=JSON.parse(body);}};
+    await handler(req,res);
+    assert.equal(res.status,username==='vanza'?200:403);
+    assert.equal(JSON.stringify(res.body).includes('TIKAPI_KEY'),username==='vanza');
+  }
+});

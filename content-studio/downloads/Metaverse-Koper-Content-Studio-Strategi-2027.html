@@ -2456,8 +2456,13 @@ function playVideo(src){
 }
 
 const searchCache=new Map(),pendingSearches=new Map();
+function searchKey(query){return JSON.stringify([query.platform,query.mode,query.keyword.trim().toLowerCase(),query.days,query.cursor||'']);}
+function lastSearch(query){
+  const hit=searchCache.get(searchKey(query));
+  return hit && Date.now()-Date.parse(hit.fetchedAt)<300000?structuredClone(hit):null;
+}
 async function searchPosts(query){
-  const key=JSON.stringify([query.platform,query.mode,query.keyword.trim().toLowerCase(),query.days,query.cursor||'']);
+  const key=searchKey(query);
   const cached=searchCache.get(key);
   if(cached && Date.now()-Date.parse(cached.fetchedAt)<45000)return structuredClone(cached);
   let pending=pendingSearches.get(key);
@@ -2473,8 +2478,8 @@ async function searchPosts(query){
   }
   return structuredClone(await pending);
 }
-function searchLoading(platform){
-  return '<p class="search-loading" role="status">Mencari unggahan di '+esc(platform)+'…</p>';
+function searchLoading(platform,more=false){
+  return '<p class="search-loading" role="status">'+(more?'Memuat unggahan lainnya dari ':'Mencari unggahan di ')+esc(platform)+'…</p>';
 }
 let typingTimer;
 const feed={topic:'koper',seenPages:new Set(),platform:'TikTok',brand:'',result:null,message:'',pending:false,checked:0,generation:0};
@@ -2530,7 +2535,7 @@ function feedStream(){
   const rows=[...(r?.rows||[])].sort(byPublication);
   return `<div class="feed-source"><div><strong>${esc(q.mode==='account'?'@'+q.keyword:q.keyword)}</strong><small>${r?'Diambil '+completedDate(r.fetchedAt):'Sumber · '+q.platform}</small></div>${source}</div>
   ${q.platform==='PeerTube'?'<p class="social-caption">Video publik dari indeks Sepia Search · tanpa token.</p>':q.platform==='TikTok via Bluesky'?'<p class="social-caption">Tautan video TikTok yang dibagikan di Bluesky · waktu dan penulis mengacu pada postingan Bluesky.</p>':''}
-  ${feed.pending?searchLoading(q.platform):''}
+  ${feed.pending?searchLoading(q.platform,feed.loadingMore):''}
   ${note?`<p role="status" class="feed-notice">${esc(note)}</p>`:''}
   <p class="social-caption">Terbaru dahulu · Diperbarui setiap menit saat Feed dibuka.</p>
   ${r && !rows.length?'<p class="empty">Belum ditemukan unggahan yang sesuai dari sumber ini.</p>':''}
@@ -2555,9 +2560,12 @@ function drawFeed(){
 async function startFeed(force=false,more=false){
   if(!db || db.demo || page()!=='feed' || document.hidden || feed.pending || (!force && Date.now()-feed.checked<60000))return;
   const gen=feed.generation;
-  feed.pending=true;
+  feed.loadingMore=more;feed.pending=true;
+  const firstPage=!more && !feed.result;
+  if(firstPage)feed.result=lastSearch(feedQuery());
   drawFeed();
   const cursor=more?feed.result?.nextCursor:null;
+  let extend=false;
   try{
     const result=await searchPosts({...feedQuery(),...(cursor?{cursor}:{})});
     if(gen!==feed.generation)return;
@@ -2572,13 +2580,14 @@ async function startFeed(force=false,more=false){
       }else if(feed.seenPages.size)result.nextCursor=old.nextCursor;
       if(feed.seenPages.has(result.nextCursor))result.nextCursor=null;
     }
+    extend=firstPage && result.rows.length<8 && !!result.nextCursor;
     feed.result=result;feed.message='';
   }catch(error){
     if(gen!==feed.generation)return;
     if(error.status===401){showLogin();return;}
     feed.message=error.message;
   }finally{
-    if(gen===feed.generation){feed.pending=false;feed.checked=Date.now();drawFeed();}
+    if(gen===feed.generation){feed.pending=false;feed.checked=Date.now();drawFeed();if(extend)startFeed(true,true);}
   }
 }
 document.addEventListener('scroll',event=>{
@@ -2619,15 +2628,10 @@ async function readPlatformConfig() {
   }
 }
 function configHelp() {
-  const c=platformConfig;
-  const list=c && !c.unknown?[
-    ['TikTok · pencarian',c.tiktokSearch,'TIKAPI_KEY'],
-    ['TikTok · akun brand',c.tiktokTracking,'TIKTOK_ACCESS_TOKEN'],
-    ['Threads · pencarian',c.threads,'THREADS_ACCESS_TOKEN'],
-    ['X · pencarian terbaru',c.x,'X_BEARER_TOKEN'],
-    ['Instagram · akun profesional',c.instagram,'META_ACCESS_TOKEN + INSTAGRAM_BUSINESS_ID']
-  ].map(([name,ready,keys])=>`<li><strong>${name}</strong> · ${ready?'Kredensial tersedia':'Perlu konfigurasi'}<br><code>${keys}</code></li>`).join(''):'';
-  return `<details class="connection-help"><summary>Koneksi platform</summary><ul>${list}</ul><p>Admin menyimpan kredensial di Environment Variables server. TikAPI adalah penyedia pencarian pihak ketiga. Metrik unggahan brand menggunakan TikTok Display API dan Meta Graph API.</p></details>`;
+  if(db?.profile.role!=='head')return '';
+  const list=(platformConfig?.connections??[]).map(([name,ready,keys])=>`<li><strong>${esc(name)}</strong> · ${ready?'Kredensial tersedia':'Perlu konfigurasi'}<br><code>${esc(keys)}</code></li>`).join('');
+  return `<details class="connection-help"><summary>Koneksi platform</summary>${list?'<ul>'+list+'</ul>':'<p>Status koneksi belum tersedia.</p>'}</details>`;
+
 }
 function nativeSearch() {
   const s=socialView;
@@ -2647,7 +2651,7 @@ function utmBuilder(open=false){
 }
 function socialResults() {
   const s=socialView;
-  if(s.pending && !s.data)return searchLoading(s.platform);
+  if(s.pending && !s.data)return searchLoading(s.platform,s.loadingMore);
   if (!s.data) {
     const isBrand=researchTab==='competitor';
     const presets=!isBrand && !s.pending && !s.error ? '<div class="query-presets">'+['koper kabin','packing liburan','bagasi pesawat'].map(q=>`<button type="button" data-preset-query="${q}">${icon('search')}${q}</button>`).join('')+'</div>' : '';
@@ -2659,7 +2663,7 @@ function socialResults() {
   const basis=['TikTok','PeerTube'].includes(result.platform)?'tayangan':'komentar';
   const movement=result.rows.some(v=>v.gain!=null);
   const display=result.rows.map((v,index)=>({v,index}));
-  return `${s.pending?searchLoading(s.platform):''}<div class="social-summary"><strong>${esc(result.keyword)} · ${result.rows.length} unggahan</strong><span>${completedDate(result.fetchedAt)} · ${result.days?(result.days*24)+' jam terakhir':'Semua tanggal'}</span></div>
+  return `${s.pending?searchLoading(s.platform,s.loadingMore):''}<div class="social-summary"><strong>${esc(result.keyword)} · ${result.rows.length} unggahan</strong><span>${completedDate(result.fetchedAt)} · ${result.days?(result.days*24)+' jam terakhir':'Semua tanggal'}</span></div>
     ${s.error?'<p class="feed-notice" role="status">'+esc(s.error)+'</p>':''}
     <p class="social-caption">${movement?'Selisih pada kartu membandingkan dua pembaruan dari sumber yang sama.':'Kenaikan terbaru tersedia setelah dua pembaruan untuk unggahan yang sama.'} Rata-rata ${basis} memakai pembagi minimal satu jam.</p>
     ${nativeSearch()}<div class="post-grid media-rail" tabindex="0" aria-label="Geser hasil riset">${display.map(({v,index})=>{
@@ -2694,14 +2698,17 @@ function socialDiscovery() {
 async function runSocial(input) {
   const gen=++socialView.generation;
   if(!input.cursor)socialView.request=input;
-  socialView.pending=true; socialView.error='';
+  socialView.loadingMore=Boolean(input.cursor);socialView.pending=true; socialView.error='';
+  const firstPage=!input.cursor && !socialView.data;
+  if(firstPage)socialView.data=lastSearch(input);
+  let extend=false;
   const draw=()=>{const el=document.querySelector('#social-results');if(el && gen===socialView.generation)updateStream(el,socialResults());};
   draw();
   try {
     const result=await searchPosts(input);
     if(gen===socialView.generation) {
       const old=socialView.data;
-      if(!input.cursor && old && old.fetchedAt===result.fetchedAt)return;
+      if(!firstPage && !input.cursor && old && old.fetchedAt===result.fetchedAt)return;
       if(old){
         const minutes=(Date.parse(result.fetchedAt)-Date.parse(old.fetchedAt))/60000;
         const metric=['TikTok','PeerTube'].includes(result.platform)?'views':'comments';
@@ -2722,6 +2729,7 @@ async function runSocial(input) {
         if(socialView.seenPages.has(result.nextCursor))result.nextCursor=null;
       }
       result.rows.sort(byPublication);
+      extend=firstPage && result.rows.length<8 && !!result.nextCursor;
       socialView.data=result;
     }
   } catch(error) {
@@ -2730,7 +2738,7 @@ async function runSocial(input) {
     socialView.error=error.message;
     if(error.status===503 && socialView.auto) socialView.error+=' Pencarian akan dicoba lagi otomatis selama tab ini aktif.';
     if([400,403,429].includes(error.status)) {socialView.request=null;socialView.error+=' Klik lagi untuk mencoba setelah masalah teratasi.';}
-  } finally {if(gen===socialView.generation)socialView.pending=false;draw();}
+  } finally {if(gen===socialView.generation){socialView.pending=false;draw();if(extend && socialPage())runSocial({...input,cursor:socialView.data.nextCursor});}}
 }
 setInterval(()=>{
   if (socialPage() && !document.hidden && !editor.open && socialView.auto && !socialView.pending && socialView.request) runSocial(socialView.request);
@@ -2955,7 +2963,7 @@ function render() {
   if(db && name==='aktivitas')loadActivity();
   if(db && name==='feed') startFeed();
   if(socialPage() && !db.demo && !socialView.request && !socialView.error && (researchTab==='competitor'||socialView.keyword.trim()))document.querySelector('#social-search')?.requestSubmit();
-  if(socialPage() && !db.demo && !platformConfig && !loadingConfig) readPlatformConfig();
+  if(socialPage() && db.profile.role==='head' && !db.demo && !platformConfig && !loadingConfig) readPlatformConfig();
   if (db && !db.demo && name==='riset' && researchTab==='tren' && !trendGroups && !trendLoading && !trendError) loadTrends();
 
 }
@@ -3127,7 +3135,7 @@ function showLogin() {
   document.querySelector('#chat-launch').hidden=true;
   clearChat();
   clearVideoTool();
-  searchCache.clear();pendingSearches.clear();clearTimeout(typingTimer);
+  platformConfig=undefined;searchCache.clear();pendingSearches.clear();clearTimeout(typingTimer);
   resetFeed();
   resetSocial();
   db=undefined;
@@ -3270,7 +3278,7 @@ app.addEventListener('input',e=>{
     const form=e.target.form;
     clearTimeout(typingTimer);
     if(form.id==='social-search')socialView.keyword=e.target.value;
-    if(e.target.value.trim().length>=2)typingTimer=setTimeout(()=>{if(form.isConnected)form.requestSubmit();},450);
+    if(e.target.value.trim().length>=2)typingTimer=setTimeout(()=>{if(form.isConnected)form.requestSubmit();},250);
     return;
   }
   if(e.target.id==='trend-query') {trendQuery=e.target.value;document.querySelector('#trend-list').innerHTML=trendList();return;}

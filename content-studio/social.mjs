@@ -69,6 +69,17 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
       body:JSON.stringify(payload)
     });
   }
+  const identifiers=new Map();
+  async function resolveIdentifier(key,lookup){
+    const cached=identifiers.get(key);
+    if(cached && cached.until>now())return cached.value;
+    const value=await lookup();
+    if(value){
+      if(identifiers.size>=128)identifiers.delete(identifiers.keys().next().value);
+      identifiers.set(key,{value,until:now()+5*60000});
+    }
+    return value;
+  }
   const memo=new Map();
   async function search(input) {
     const {platform,days=0,mode='keyword'}=input??{};
@@ -161,8 +172,7 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
             paging=response.business_discovery.media?.paging;
             records=response.business_discovery.media?.data ?? [];
           } else {
-            const tags=await graph('ig_hashtag_search',{user_id:igId,q:tag});
-            const id=tags.data?.[0]?.id;
+            const id=await resolveIdentifier('ig:'+tag.toLowerCase(),async()=>(await graph('ig_hashtag_search',{user_id:igId,q:tag})).data?.[0]?.id);
             if (!validId(id)) return {items:[]};
             const response=await withChildren(extra=>graph(id+'/recent_media',{user_id:igId,fields:'id,caption,permalink,timestamp,media_type,media_url,like_count,comments_count'+extra,limit:50,...(cursor?{after:cursor}:{})}));
             paging=response.paging;
@@ -175,8 +185,7 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
         const tikapi=(path,params)=>remote('https://api.tikapi.io/public/'+path+'?'+new URLSearchParams(params),{headers:{'X-API-KEY':env.TIKAPI_KEY}});
         let data;
         if (mode==='account') {
-          const profile=await tikapi('check',{username:keyword});
-          const secUid=profile.userInfo?.user?.secUid;
+          const secUid=await resolveIdentifier('tt:'+keyword.toLowerCase(),async()=>(await tikapi('check',{username:keyword})).userInfo?.user?.secUid);
           if (!secUid) throw fail('Profil TikTok tidak tersedia.',404);
           data=await tikapi('posts',{secUid,count:'30',...(cursor?{cursor}:{})});
         } else {

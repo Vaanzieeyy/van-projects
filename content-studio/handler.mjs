@@ -43,6 +43,7 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
     const send = (status,data,headers={}) => res.writeHead(status,{
       'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers
     }).end(JSON.stringify(data));
+    let viewer;
     try {
       const url = new URL(req.url,'http://localhost');
       const studioPath = url.searchParams.get('studioPath') ?? req.query?.studioPath;
@@ -64,7 +65,7 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
           return send(200,{profile:login.profile},{'Set-Cookie':login.cookie});
         }
         if (path==='/api/logout' && req.method==='POST') return send(200,{ok:true},{'Set-Cookie':await auth.logout(req)});
-        const viewer=await auth.profile(req);
+        viewer=await auth.profile(req);
         if (!viewer) throw fail('Silakan masuk terlebih dahulu.',401);
         if(path==='/api/promo' && ['GET','POST'].includes(req.method)){
           if(viewer.role!=='head')throw fail('Harga modal hanya tersedia untuk Head.',403);
@@ -109,7 +110,7 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
           const input=await body(req);
           const db=await store().get(), role=auth.profileIn(req,db);
           if(!role)throw fail('Sesi berakhir. Silakan masuk lagi.',401);
-          return send(200,await answerShayla(input,workspaceState(db,role,false),{
+          const answer=await answerShayla(input,workspaceState(db,role,false),{
             searchPosts:async keyword=>{
               const provider=social.dashboard().tiktokSearch?'TikTok':'PeerTube';
               const result=await social.search({platform:provider,keyword,mode:'keyword',days:30});
@@ -136,9 +137,19 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
               if(count>=10)throw fail('Batas 10 pesan per menit tercapai. Coba lagi sebentar.',429);
               current.shaylaUsage[profile.id]={minute,count:count+1};
             })
-          }));
+          });
+          if(role.role!=='head'){delete answer.model;if(['OpenAI','Gateway tim'].includes(answer.source))answer.source='Shayla';}
+          return send(200,answer);
         }
-        if (path==='/api/social/status' && req.method==='GET') return send(200,social.dashboard());
+        if (path==='/api/social/status' && req.method==='GET') {
+          if(viewer.role!=='head')throw fail('Akses khusus Head.',403);
+          const c=social.dashboard();
+          return send(200,{connections:[
+            ['TikTok · pencarian',c.tiktokSearch,'TIKAPI_KEY'],['TikTok · akun brand',c.tiktokTracking,'TIKTOK_ACCESS_TOKEN'],
+            ['Threads',c.threads,'THREADS_ACCESS_TOKEN'],['X',c.x,'X_BEARER_TOKEN'],
+            ['Instagram',c.instagram,'META_ACCESS_TOKEN + INSTAGRAM_BUSINESS_ID']
+          ]});
+        }
         if (path==='/api/social/search' && req.method==='POST') return send(200,await social.search(await body(req)));
         if (path==='/api/social/uploads' && req.method==='POST' && viewer.canEdit) return send(200,await social.uploads((await body(req))?.platform));
         if (path==='/api/social/sync' && req.method==='POST') {
@@ -163,7 +174,10 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
           });
           return send(200,result);
         }
-        if (path==='/api/trends' && req.method==='GET') return send(200,await trends.list());
+        if (path==='/api/trends' && req.method==='GET') {
+          const groups=await trends.list();
+          return send(200,viewer.role==='head'?groups:groups.map(group=>group.status==='setup'?{id:group.id,status:'unavailable',items:[],message:'Sumber ini sedang tidak tersedia.'}:group));
+        }
         if (path==='/api/trends/tiktok' && req.method==='POST') {
           return send(200,await trends.tiktok((await body(req))?.url));
         }
@@ -178,7 +192,7 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
             const profile=auth.profileIn(req,db);
             if(!profile)throw fail('Sesi berakhir. Silakan masuk lagi.',401);
             logEvent(db,profile,req,'Akses ruang kerja');
-            return {...workspaceState(db,profile,false),expiresAt:auth.idleDeadline(req,db),chatProvider:process.env.OPENAI_API_KEY?'OpenAI':process.env.SHAYLA_BASE_URL?'Gateway tim':'Lokal'};
+            return {...workspaceState(db,profile,false),expiresAt:auth.idleDeadline(req,db),...(profile.role==='head'?{chatProvider:process.env.OPENAI_API_KEY?'OpenAI':process.env.SHAYLA_BASE_URL?'Gateway tim':'Lokal'}:{})};
           });
           return send(200,workspace);
         }
@@ -211,6 +225,9 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
     } catch (error) {
       const status = error.status || (error.code === 'ENOENT' ? 404 : 500);
       if (status === 500) console.error('Content Studio request failed:',error.name);
+      if(viewer?.role!=='head' && /(?:api[_ -]?key|[_A-Z]+_(?:TOKEN|KEY|ID|URL|VERSION|PASSWORD)|token|kredensial|OpenAI|TikAPI|Upstash|Redis|alamat layanan Shayla)/i.test(error.message)){
+        return send(status,{error:'Layanan sedang tidak tersedia. Hubungi Head jika kendala berlanjut.'});
+      }
       if (!res.headersSent) send(status,{error:status===500?'Permintaan gagal. Coba lagi.':status===404&&!error.status?'Halaman tidak ditemukan.':error.message});
     }
   };
