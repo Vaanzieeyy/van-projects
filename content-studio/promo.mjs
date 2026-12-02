@@ -9,7 +9,7 @@ export function promoPeriod(db,input){
   if(!percent(admin)||!percent(ops)||!Array.isArray(rows)||!rows.length||rows.length>1000)throw fail('Periksa tarif dan daftar varian.');
   const keys=new Set();
   const clean=rows.map(({model,variant,price,discount,cost})=>{
-    if(![model,variant].every(s=>typeof s==='string'&&s.trim()&&s.length<=80)||!rupiah(price)||!rupiah(discount)||discount>price||(cost!==null&&!rupiah(cost)))throw fail('Periksa harga, modal, dan diskon tiap varian.');
+    if(![model,variant].every(s=>typeof s==='string'&&s.trim()&&s.length<=80)||(price!==null&&!rupiah(price))||!rupiah(discount)||(price!==null&&discount>price)||(cost!==null&&!rupiah(cost)))throw fail('Periksa harga, modal, dan diskon tiap varian.');
     model=model.trim();variant=variant.trim();
     const key=JSON.stringify([model.toLowerCase(),variant.toLowerCase()]);
     if(keys.has(key))throw fail('Varian ganda: '+model+' '+variant);

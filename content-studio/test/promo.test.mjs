@@ -17,3 +17,12 @@ test('periode independen dan perubahan bersamaan ditolak',()=>{
   assert.equal(db.promoPeriods['2026-11'].rows[0].cost,150);
   assert.throws(()=>promoPeriod(db,{...input,revision:1,rows:[{...input.rows[0],discount:201}]}));
 });
+import {parseCsv} from '../public/promo-files.js';
+test('impor harga mengenali urutan kolom, memisahkan ukuran dan menyisakan harga kosong',()=>{
+  const prefs={admin:16,ops:10,rows:[{model:'A006',variant:'20 Cup Holder',cost:120000,discount:3000}]};
+  const data=parseCsv('Ukuran;Rounded Harga Jual;Nama Koper\n20 Cup Holder;Rp 809,000;a006\n20;-;A006',prefs);
+  assert.deepEqual(data.rows[0],{model:'a006',variant:'20 Cup Holder',price:809000,cost:120000,discount:3000});
+  assert.equal(data.rows[1].price,null);
+  assert.equal(data.rows[1].cost,null);
+  assert.equal(calculatePromo(data.rows[1],16,10).profit,null);
+});

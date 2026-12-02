@@ -321,3 +321,11 @@ button[aria-busy=true]:before,.waiting-response:before{content:"";display:inline
 .search-loading{display:flex;align-items:center;gap:.65rem;padding:12px 0;margin:0;color:var(--muted)}
 .search-loading::before{content:"";width:16px;height:16px;border:2px solid #bbcae2;border-right-color:#174fbd;border-radius:50%;animation:wait-spin .8s linear infinite}
 @media(prefers-reduced-motion:reduce){.search-loading::before{animation:none}}
+.platform-logo{width:18px;height:18px;vertical-align:middle;flex:none}
+.feed-platforms button{display:inline-flex;align-items:center;gap:7px}
+.media-rail .post-heading{display:flex;align-items:center;gap:10px;justify-content:flex-start;padding:12px 16px}
+.post-heading .platform-logo{width:21px;height:21px}
+.post-heading div{min-width:0;overflow-wrap:anywhere}.post-heading small{display:block;color:var(--muted);font-size:12px}
+.post-heading time{margin-left:auto;color:var(--muted);font-size:12px}
+.direct-feed .media-rail,.social-panel .post-grid.media-rail{width:min(100%,660px);margin-inline:auto;scrollbar-gutter:stable;max-height:75dvh}
+@media(max-width:550px){.feed-platforms button{padding-inline:10px}.direct-feed .media-rail,.social-panel .post-grid.media-rail{max-height:70dvh}.media-rail .post-heading{padding-inline:12px}}

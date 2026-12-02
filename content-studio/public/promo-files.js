@@ -1,23 +1,29 @@
 const headers=['Model','Varian','Harga flash sale','Diskon tambahan','Harga modal','Harga akhir','Admin (Rp)','Ops (Rp)','Laba akhir','Margin (%)'];
-const aliases=[['model'],['varian','ukuran','ukuran / varian'],['harga flash sale','flash sale','harga promo'],['diskon tambahan','diskon'],['harga modal','modal']];
+const aliases=[['model','nama koper','nama produk','produk','nama barang','kode produk','sku'],['varian','ukuran','size','ukuran / varian'],['harga flash sale','flash sale','harga promo','harga','harga jual','rounded harga jual','harga fs','harga flashsale','harga satuan'],['diskon tambahan','diskon'],['harga modal','modal','hpp']];
 const clean=s=>String(s??'').trim().toLowerCase().replace(/\s+/g,' ').replace(/\s*\(rp\)$/,'');
 function columns(cells){return aliases.map(names=>cells.findIndex(c=>names.includes(clean(c))));}
+const hasHeader=cells=>{const cols=columns(cells);return cols[0]>=0&&cols[2]>=0;};
+const productKey=(model,variant)=>[model,variant].map(v=>clean(v).replace(/\s+/g,' ')).join('|');
 function amount(s,empty=false){
   s=String(s??'').trim().replace(/^rp\.?\s*/i,'');
   if(empty && (!s||s==='—'||s==='-'))return null;
   if(/^\d{1,3}(\.\d{3})+(,00)?$/.test(s))s=s.replaceAll('.','').replace(/,00$/,'');
+  if(/^\d{1,3}(,\d{3})+$/.test(s))s=s.replaceAll(',','');
   if(!/^\d+$/.test(s)||!Number.isSafeInteger(Number(s)))throw Error('Nilai rupiah tidak valid: '+s.slice(0,30));
   return Number(s);
 }
-function priceRows(table,base){
-  const start=table.findIndex(r=>columns(r).every(i=>i>=0));
-  if(start<0)throw Error('Tabel perlu kolom Model, Varian, Harga flash sale, Diskon tambahan, dan Harga modal.');
+export function priceRows(table,base){
+  const start=table.findIndex(r=>hasHeader(r));
+  if(start<0)throw Error('Kolom nama produk dan harga jual belum dikenali.');
   const header=table[start],indices=columns(header),rates=['admin (%)','operasional (%)'].map(s=>header.findIndex(c=>clean(c)===s));
+  const catalog=new Map((base.rows??[]).map(r=>[productKey(r.model,r.variant),r]));
   let rows=[],admin=base.admin,ops=base.ops;
   for(const cells of table.slice(start+1)){
-    if(!cells.some(c=>String(c).trim()) || columns(cells).every(i=>i>=0))continue;
+    if(!cells.some(c=>String(c).trim()) || hasHeader(cells))continue;
     if(/^total\b/i.test(cells.find(c=>String(c).trim())??''))break;
-    const [model,variant,price,discount,cost]=indices.map(i=>String(cells[i]??'').trim());
+    const [model,size,price,discount,cost]=indices.map(i=>String(cells[i]??'').trim());
+    const variant=size||'-';
+    const prior=catalog.get(productKey(model,variant));
     if(!model||!variant)throw Error('Model atau varian kosong pada baris '+(rows.length+1)+'.');
     const vals=rates.map((idx,j)=>{
       if(idx<0)return j?ops:admin;
@@ -26,8 +32,8 @@ function priceRows(table,base){
       return n;
     });
     [admin,ops]=vals;
-    const r={model,variant,price:amount(price),discount:amount(discount),cost:amount(cost,true)};
-    if(r.discount>r.price)throw Error('Diskon melebihi harga pada '+model+' '+variant+'.');
+    const r={model,variant,price:amount(price,true),discount:indices[3]<0?(prior?.discount??0):amount(discount),cost:indices[4]<0?(prior?.cost??null):amount(cost,true)};
+    if(r.price!==null && r.discount>r.price)throw Error('Diskon melebihi harga pada '+model+' '+variant+'.');
     rows.push(r);
   }
   if(!rows.length)throw Error('Tidak ditemukan baris harga.');
@@ -49,15 +55,16 @@ export function parseCsv(text,base){
   text=text.replace(/^\uFEFF/,'');
   for(const delimiter of [';',',','\t']){
     const table=csvTable(text,delimiter);
-    if(table.some(r=>columns(r).every(i=>i>=0)))return priceRows(table,base);
+    if(table.some(r=>hasHeader(r)))return priceRows(table,base);
   }
-  throw Error('Header CSV tidak dikenali. Gunakan kolom Model, Varian, Harga flash sale, Diskon tambahan, dan Harga modal.');
+  throw Error('Kolom nama produk dan harga jual belum dikenali di CSV.');
 }
 export async function readPdf(file,base){
   const pdfjs=await import('./vendor/pdf.js');
   pdfjs.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdf.worker.js',import.meta.url).href;
   const doc=await pdfjs.getDocument({data:await file.arrayBuffer(),isEvalSupported:false,useSystemFonts:true}).promise;
   let table=[],anchors,headerIdx;
+  const loose=[['Model','Varian','Harga jual']];
   try{
     if(doc.numPages>100)throw Error('PDF maksimal 100 halaman.');
     for(let page=1;page<=doc.numPages;page++){
@@ -72,22 +79,30 @@ export async function readPdf(file,base){
         items.sort((a,b)=>a.transform[4]-b.transform[4]);
         const words=items.map(t=>t.str.trim()),line=words.join(' ');
         const rates=line.match(/^Admin ([\d.,]+)%\s*\|\s*Operasional ([\d.,]+)%$/);
-        if(rates){base={admin:Number(rates[1].replace(',','.')),ops:Number(rates[2].replace(',','.'))};continue;}
-        if(columns(words).every(i=>i>=0)){anchors=items.map(t=>t.transform[4]);headerIdx=columns(words);table.push(words);continue;}
-        if(!anchors||/^Halaman \d+|^Margin promo|^Periode /i.test(line))continue;
+        if(rates){base={...base,admin:Number(rates[1].replace(',','.')),ops:Number(rates[2].replace(',','.'))};continue;}
+        if(hasHeader(words)){anchors=items.map(t=>t.transform[4]);headerIdx=columns(words);table.push(words);continue;}
+        if(!anchors){
+          if(/\bRp\.?\s*\d/i.test(line)){
+            const m=line.match(/^(.+?)\s+(\d+(?:\s*(?:inci|cm|inch|cup holder))?|XS|S|M|L|XL|XXL|-)\s+(Rp\.?\s*[\d.,]+)$/i);
+            if(!m)throw Error('Harga pada halaman '+page+' perlu diperiksa: '+line.slice(0,100));
+            loose.push(m.slice(1));
+          }
+          continue;
+        }
+        if(/^Halaman \d+|^Margin promo|^Periode /i.test(line))continue;
         if(/^total\b/i.test(line))return priceRows(table,base);
         const cells=anchors.map(()=> '');
-        for(const t of items){
-          const col=anchors.findLastIndex(x=>x<=t.transform[4]+2);
+        for(const [idx,t] of items.entries()){
+          const col=items.length===anchors.length?idx:anchors.findLastIndex(x=>x<=t.transform[4]+2);
           if(col>=0)cells[col]=(cells[col]+' '+t.str).trim();
         }
         const prior=table.at(-1);
-        if(prior && columns(prior).some(i=>i<0) && cells.some(Boolean) && cells.every((v,i)=>!v||headerIdx.slice(0,2).includes(i))){
+        if(prior && !hasHeader(prior) && cells.some(Boolean) && cells.every((v,i)=>!v||headerIdx.slice(0,2).includes(i))){
           for(const i of headerIdx.slice(0,2))if(cells[i])prior[i]+=' '+cells[i];
         }else table.push(cells);
       }
     }
-    return priceRows(table,base);
+    return priceRows(table.length?table:loose,base);
   }finally{await doc.destroy();}
 }
 function exportRows(draft,calculate){
@@ -99,7 +114,7 @@ function exportRows(draft,calculate){
 export function csvReport(draft,calculate){
   const records=[[...headers,'Admin (%)','Operasional (%)'],...exportRows(draft,calculate).map(row=>[...row,draft.admin,draft.ops])];
   return '\uFEFF'+records.map(row=>row.map(v=>{
-    let text=String(v??'');if(typeof v==='string' && /^[\s]*[=+@-]/.test(text))text="'"+text;
+    let text=String(v??'');if(typeof v==='string' && text!=='-' && /^[\s]*[=+@-]/.test(text))text="'"+text;
     return '"'+text.replaceAll('"','""')+'"';
   }).join(';')).join('\r\n');
 }
