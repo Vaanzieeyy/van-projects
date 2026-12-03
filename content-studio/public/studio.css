@@ -329,3 +329,13 @@ button[aria-busy=true]:before,.waiting-response:before{content:"";display:inline
 .post-heading time{margin-left:auto;color:var(--muted);font-size:12px}
 .direct-feed .media-rail,.social-panel .post-grid.media-rail{width:min(100%,660px);margin-inline:auto;scrollbar-gutter:stable;max-height:75dvh}
 @media(max-width:550px){.feed-platforms button{padding-inline:10px}.direct-feed .media-rail,.social-panel .post-grid.media-rail{max-height:70dvh}.media-rail .post-heading{padding-inline:12px}}
+
+body:has(#workspace-loading)>:is(.workspace,.sidebar,#request-progress,#login-panel,#chat-launch){display:none}
+#workspace-loading{position:fixed;inset:0;z-index:1100;background:#f3f5fa;color:#172940;display:grid;place-items:center;padding:clamp(20px,5vw,48px);overflow:auto}
+.boot-content{position:relative;display:grid;justify-items:center;text-align:center;width:min(100%,280px);gap:9px}
+.boot-content img{border-radius:12px}.boot-content strong{font-size:clamp(21px,4vw,26px)}
+.boot-content p{margin:0;color:#475972}.boot-track{width:120px;height:3px;background:#d6dfeb;border-radius:4px;overflow:hidden;margin-top:5px}
+.boot-track::after{content:"";display:block;width:40%;height:100%;background:#174fbd;animation:request-slide 1.2s ease-in-out infinite}
+.boot-retry{position:absolute;top:100%;padding:14px;color:#174fbd;visibility:hidden;animation:boot-recovery 0s 10s forwards}
+@keyframes boot-recovery{to{visibility:visible}}
+@media(prefers-reduced-motion:reduce){.boot-track::after{animation:none;width:100%}.boot-retry{animation:none;visibility:visible}}

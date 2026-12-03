@@ -1563,4 +1563,11 @@ document.addEventListener('submit',event=>{
   if(!shaylaBusy && input.value.trim()){const msg=input.value.trim();input.value='';askShayla(msg,Boolean(event.target.elements.web?.checked));}
 });
 document.querySelector('#player-dialog').addEventListener('close',event=>event.target.querySelector('.player-frame').replaceChildren());
-refresh().catch(error=>{showLogin();const message=document.querySelector('#login-error');message.textContent=error.message;message.hidden=false;});
+refresh().catch(error=>{
+  showLogin();
+  const message=document.querySelector('#login-error');
+  message.textContent=error.message;message.hidden=false;
+}).finally(()=>{
+  document.querySelector('#workspace-loading')?.remove();
+  if(!loginPanel.hidden)loginForm.elements.username.focus();
+});

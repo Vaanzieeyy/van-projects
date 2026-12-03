@@ -20,12 +20,16 @@ async function body(request,limit=32768) {
   if (typeof request.body === 'string') raw = request.body;
   else if (request.body !== undefined) raw = JSON.stringify(request.body);
   else {
+    const chunks=[];
+    let size=0;
     for await (const chunk of request) {
-      raw += chunk;
-      if (raw.length > limit) throw fail('Data terlalu besar.',413);
+      const bytes=Buffer.from(chunk);size+=bytes.length;
+      if(size>limit)throw fail('Data terlalu besar.',413);
+      chunks.push(bytes);
     }
+    raw=Buffer.concat(chunks).toString('utf8');
   }
-  if (raw.length > limit) throw fail('Data terlalu besar.',413);
+  if (Buffer.byteLength(raw) > limit) throw fail('Data terlalu besar.',413);
   try {
     return JSON.parse(raw);
   } catch {
@@ -51,6 +55,7 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
         ? (typeof studioPath === 'string' ? '/api/'+studioPath : '/')
         : url.pathname;
       if (path.startsWith('/api/')) {
+        if(req.headers['sec-fetch-site']==='cross-site' && req.method!=='GET')throw fail('Permintaan lintas situs ditolak.',403);
         if (req.method !== 'GET' && req.headers['x-content-studio'] !== '1') throw fail('Permintaan perubahan tidak valid.',403);
         if (path==='/api/release' && req.method==='GET') {
           return send(200,{application:'Marketingku v1',environment:process.env.VERCEL_ENV || 'local',revision:process.env.VERCEL_GIT_COMMIT_SHA || null});

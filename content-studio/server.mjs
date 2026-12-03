@@ -1,3 +1,4 @@
+import deployment from './vercel.json' with {type:'json'};
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
@@ -17,7 +18,7 @@ const passwords = await localPasswords(database.get(), accountRevision);
 const store = () => database;
 await accountAuth({store, passwords, accountRevision}).provision();
 const host = process.env.HOST || '127.0.0.1';
-const server = createServer(studioHandler({
+const handle = studioHandler({
   store,
   secureCookie:!['127.0.0.1','::1','localhost'].includes(host),
   passwords,
@@ -27,5 +28,9 @@ const server = createServer(studioHandler({
     const data = await readFile(file);
     return res.writeHead(200,{'Content-Type':types[extname(file)] || 'application/octet-stream'}).end(req.method==='HEAD'?undefined:data);
   }
-}));
+});
+const server=createServer((req,res)=>{
+  for(const {key,value} of deployment.headers[0].headers)res.setHeader(key,value);
+  return handle(req,res);
+});
 server.listen(Number(process.env.PORT || 3000),host,()=>console.log('Marketingku v1 aktif di port '+server.address().port));
