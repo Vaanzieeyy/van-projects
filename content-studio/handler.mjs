@@ -1,3 +1,4 @@
+import {production} from './video-production.mjs';
 import {promoPeriod} from './promo.mjs';
 import {issueCaptcha,checkCaptcha} from './captcha.mjs';
 import {vloggerView,changeVlogger} from './vlogger.mjs';
@@ -72,6 +73,10 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
         if (path==='/api/logout' && req.method==='POST') return send(200,{ok:true},{'Set-Cookie':await auth.logout(req)});
         viewer=await auth.profile(req);
         if (!viewer) throw fail('Silakan masuk terlebih dahulu.',401);
+        if(path==='/api/video/projects' && ['GET','POST'].includes(req.method)){
+          const input=req.method==='POST'?await body(req):{action:'list'};
+          return send(200,await production({input,store:store(),profile:auth.profileIn,req}));
+        }
         if(path==='/api/promo' && ['GET','POST'].includes(req.method)){
           if(viewer.role!=='head')throw fail('Harga modal hanya tersedia untuk Head.',403);
           const input=req.method==='POST'?await body(req,256000):null;

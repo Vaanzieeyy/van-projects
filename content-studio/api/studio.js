@@ -8,6 +8,6 @@ export default studioHandler({
   store:()=>storage ??= redisStore({
     url:process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL,
     token:process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN,
-    key:process.env.CONTENT_STUDIO_REDIS_KEY
+    key:process.env.VERCEL_ENV==='preview' ? 'marketingku:preview:'+process.env.VERCEL_GIT_COMMIT_REF : process.env.CONTENT_STUDIO_REDIS_KEY
   })
 });
