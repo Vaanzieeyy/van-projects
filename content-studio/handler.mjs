@@ -1,3 +1,5 @@
+import {syncReport,configured as zernioConfigured} from './zernio.mjs';
+import {timingSafeEqual} from 'node:crypto';
 import {production} from './video-production.mjs';
 import {promoPeriod} from './promo.mjs';
 import {issueCaptcha,checkCaptcha} from './captcha.mjs';
@@ -58,6 +60,13 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
       if (path.startsWith('/api/')) {
         if(req.headers['sec-fetch-site']==='cross-site' && req.method!=='GET')throw fail('Permintaan lintas situs ditolak.',403);
         if (req.method !== 'GET' && req.headers['x-content-studio'] !== '1') throw fail('Permintaan perubahan tidak valid.',403);
+        if(path==='/api/zernio/daily'&&req.method==='GET'){
+          const expected=Buffer.from('Bearer '+(process.env.CRON_SECRET||''));
+          const actual=Buffer.from(req.headers.authorization||'');
+          if(process.env.VERCEL_ENV!=='production'||!process.env.CRON_SECRET||actual.length!==expected.length||!timingSafeEqual(actual,expected))throw fail('Akses ditolak.',403);
+          if(!zernioConfigured())return send(200,{configured:false});
+          const report=await syncReport(store());return send(200,{at:report.at,rows:report.rows.length});
+        }
         if (path==='/api/release' && req.method==='GET') {
           return send(200,{application:'Marketingku v1',environment:process.env.VERCEL_ENV || 'local',revision:process.env.VERCEL_GIT_COMMIT_SHA || null});
         }

@@ -1,6 +1,47 @@
 const el=id=>document.getElementById(id);
 const sessionHeaders={'x-marketing-tab':localStorage.getItem('marketingku.browser')||''};
-let projects=[],current,head=false,busy=false;
+let projects=[],current,head=false,busy=false,zReady=false,live=false;
+let accounts=[],reading=false,readAt=0,accountAttempt=0;
+const approvalForm=el('approve');
+async function chooseAccount(){
+  const account=accounts.find(a=>a.id===approvalForm.elements.account.value);
+  el('local-target').hidden=Boolean(account);
+  approvalForm.elements.destination.required=!account;
+  const tik=account?.platform==='tiktok', field=el('tiktok-controls');
+  field.hidden=!tik;field.disabled=!tik;
+  if(!tik)return;
+  const privacy=approvalForm.elements.privacy;
+  privacy.required=true;approvalForm.elements.commercial.required=true;approvalForm.elements.musicConsent.required=true;
+  privacy.replaceChildren(new Option('Pilih privasi',''));
+  const settings=await api({action:'ztiktok',account:account.id});
+  if(approvalForm.elements.account.value!==account.id)return;
+  if(!settings.canPost)throw Error('Akun TikTok sudah mencapai batas posting.');
+  for(const level of settings.levels)privacy.add(new Option(level,level));
+  for(const [name,fieldName] of [['allowComment','allow_comment'],['allowDuet','allow_duet'],['allowStitch','allow_stitch']]){
+    const box=approvalForm.elements[name];box.checked=false;box.disabled=settings.allowed[fieldName]?.enabled!==true;
+  }
+}
+approvalForm.elements.account.onchange=()=>chooseAccount().catch(e=>el('notice').textContent=e.message);
+async function refreshReport(){
+  if(!head||!zReady||reading||document.hidden)return;
+  reading=true;
+  try{
+    const report=await api({action:'zreport'});
+    el('z-info').textContent=report.at?'Maksimal 50 postingan terbaru · Diperiksa '+new Date(report.at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB':'Menunggu sinkronisasi pertama.';
+    if(report.lastError)el('z-info').textContent+=' '+report.lastError;
+    const results=el('z-results');results.replaceChildren();
+    if(!report.rows.length)results.textContent='Belum ada metrik posting untuk profil ini.';
+    for(const row of report.rows){
+      const article=document.createElement('article'),title=document.createElement('strong'),description=document.createElement('p'),metrics=document.createElement('small');
+      title.textContent=row.platform+' · '+row.title;description.textContent=[row.account,row.status].filter(Boolean).join(' · ');
+      metrics.textContent=Object.entries({views:'Tayangan video',likes:'Suka',comments:'Komentar',shares:'Bagikan',saves:'Simpan',reach:'Jangkauan',impressions:'Impresi'}).map(([key,label])=>label+' '+(row.metrics[key]?.toLocaleString('id-ID')??'—')).join(' · ');
+      article.append(title,description,metrics);results.append(article);
+    }
+    readAt=Date.now();
+  }catch(e){el('z-info').textContent=e.message;}finally{reading=false;}
+}
+el('z-refresh').onclick=refreshReport;
+setInterval(()=>{if(Date.now()-readAt>=300000)refreshReport();},60000);
 async function api(input){
   const r=await fetch('/api/video/projects',input?{method:'POST',headers:{...sessionHeaders,'Content-Type':'application/json','x-content-studio':'1'},body:JSON.stringify(input)}:{headers:sessionHeaders});
   const result=await r.json();
@@ -23,13 +64,27 @@ function render(){
   const analysis=current.analysis;
   el('analysis').textContent=[analysis?.missing?.join(' · ')||analysis?.cuts?.map(c=>c.start/1000+'–'+c.end/1000+' dtk').join(' / '),current.render?.status].filter(Boolean).join(' · ');
   const version=current.versions.at(-1);
+  el('schedule-live').hidden=!head||!live||!current.approval?.account||!!current.publication;
+  el('schedule-status').hidden=!head||!current.publication;
+  el('posting-status').textContent=current.publication?'Status pengiriman · '+current.publication.status:'';
   el('review').hidden=!version;el('head').hidden=!head;
   el('version').textContent=version?'Versi '+current.versions.length+' · '+(version.ms/1000)+' detik':'';
   el('comments').replaceChildren(...(version?.comments||[]).map(c=>{const li=document.createElement('li');li.textContent=c.ms/1000+' dtk · '+c.by+' · '+c.note;return li;}));
   el('approval').textContent=current.approval?'Disetujui untuk '+current.approval.destination+(current.lastSimulation?.at&&current.lastSimulation.version===version.id&&current.lastSimulation.schedule===current.approval.schedule&&current.lastSimulation.caption===current.approval.caption&&current.lastSimulation.destination===current.approval.destination?' · Simulasi tersimpan':''):'Menunggu persetujuan.';
 }
 async function load(selected){
-  const data=await api();projects=data.projects;head=data.head;
+  const data=await api();projects=data.projects;head=data.head;live=data.canPublish;zReady=data.zReady;
+  el('z-report').hidden=!head;
+  if(head&&zReady&&Date.now()-accountAttempt>60000){
+    accountAttempt=Date.now();
+    try{
+      accounts=(await api({action:'zaccounts'})).accounts;
+      approvalForm.elements.account.replaceChildren(new Option('Simulasi lokal',''),...accounts.map(a=>new Option(a.platform+' · '+a.label,a.id)));
+      await chooseAccount();
+    }catch(e){el('posting-status').textContent=e.message;el('z-info').textContent=e.message;}
+    refreshReport();
+  }else if(head&&!zReady)el('z-info').textContent='Hubungkan profil Zernio untuk membaca performa postingan.';
+  el('z-refresh').disabled=!zReady;
   el('connections').hidden=!head;
   el('providers').replaceChildren(...(data.integrations||[]).map(i=>{const li=document.createElement('li');li.textContent=i.name+' · '+(i.configured?'Konfigurasi terisi, koneksi belum diuji':'Menunggu konfigurasi');return li;}));
   el('projects').replaceChildren(...projects.map(p=>new Option(p.title,p.id)));
@@ -67,10 +122,10 @@ document.addEventListener('submit',e=>{
         await api({action:'confirm',project:id,asset:request.id});await load(id);
       }
     }else{
-      await api({...data,action,project:id,version:current.versions.at(-1)?.id,ms:Math.round(Number(data.sec)*1000),checked:form.checkValidity(),schedule:data.schedule?data.schedule+':00+07:00':undefined});
+      await api({...data,action,project:id,version:current.versions.at(-1)?.id,ms:Math.round(Number(data.sec)*1000),checked:form.checkValidity(),tiktok:{privacyLevel:data.privacy,commercialContentType:data.commercial,consent:!!data.musicConsent,allowComment:!!data.allowComment,allowDuet:!!data.allowDuet,allowStitch:!!data.allowStitch},schedule:data.schedule?data.schedule+':00+07:00':undefined});
       await load(id);
     }
-    form.reset();
+    form.reset();if(action==='approve')await chooseAccount();
   });
 });
 document.addEventListener('click',e=>{
@@ -79,7 +134,8 @@ document.addEventListener('click',e=>{
     if(b.dataset.play){
       const {url}=await api({action:'play',project:current.id,asset:b.dataset.play});el('player').src=url;el('player').hidden=false;await el('player').play();return 'Memutar materi proyek.';
     }
-    await api({action:b.dataset.act,project:current.id,version:current.versions.at(-1)?.id});await load(current.id);return b.dataset.act==='simulate'?'Simulasi selesai. Belum ada kiriman ke platform.':'Status proyek diperbarui.';
+    if(b.dataset.act==='zschedule'&&!confirm('Program pengiriman ke '+current.approval.destination+' pada '+new Date(current.approval.schedule).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB?'))return 'Penjadwalan dibatalkan.';
+    await api({action:b.dataset.act,project:current.id,approvedAt:current.approval?.at,version:current.versions.at(-1)?.id});await load(current.id);return b.dataset.act==='simulate'?'Simulasi selesai. Belum ada kiriman ke platform.':'Status proyek diperbarui.';
   });
 });
 run(async()=>{

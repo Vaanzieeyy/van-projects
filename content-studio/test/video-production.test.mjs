@@ -23,7 +23,7 @@ test('project ownership persists and config is visible only to head',async()=>{
  const list=await call('reva','digital-marketing',{action:'list'});assert.equal(list.projects[0].id,id);assert.equal(list.integrations,undefined);
  assert.equal((await call('other','digital-marketing',{action:'list'})).projects.length,0);
  await assert.rejects(call('other','digital-marketing',{action:'play',project:id,asset:'x'}),{status:404});
- assert.equal((await call('vanza','head',{action:'list'})).integrations.length,3);
+ assert.equal((await call('vanza','head',{action:'list'})).integrations.length,4);
 });
 test('metadata parser reads actual duration and rejects damaged MP4',async()=>{
  const {mp4Duration}=await import('../video-metadata.mjs');

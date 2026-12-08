@@ -132,6 +132,10 @@
     {
       "source": "/api/video/projects",
       "destination": "/api/studio?studioPath=video/projects"
+    },
+    {
+      "source": "/api/zernio/daily",
+      "destination": "/api/studio?studioPath=zernio/daily"
     }
   ],
   "headers": [
@@ -155,6 +159,12 @@
           "value": "strict-origin-when-cross-origin"
         }
       ]
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/zernio/daily",
+      "schedule": "0 22 * * *"
     }
   ]
 }

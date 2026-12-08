@@ -1,3 +1,4 @@
+import {client as zernio,configured as hasZernio,liveEnabled,syncReport,reservePost} from './zernio.mjs';
 import {randomUUID,createHash} from 'node:crypto';
 import {S3Client,GetObjectCommand,HeadObjectCommand,PutObjectCommand} from '@aws-sdk/client-s3';
 import {getSignedUrl} from '@aws-sdk/s3-request-presigner';
@@ -59,7 +60,9 @@ export async function production({input,store,profile,req}) {
     return {actor,project,projects,allowed};
   };
   const change=fn=>store.change(db=>{
-    const a=access(db),result=fn(a,db);
+    const a=access(db);
+    if(a.project?.publication&&!['zschedule','zstatus'].includes(input.action))reject('Posting sudah diajukan. Periksa statusnya atau buat proyek baru untuk revisi.',409);
+    const result=fn(a,db);
     logEvent(db,a.actor,req,'Studio video · '+input.action,{group:'video',target:input.project||''});
     return result;
   });
@@ -67,10 +70,11 @@ export async function production({input,store,profile,req}) {
   if(input.action==='list'){
     const integrations=actor.role==='head'?[
       ['Penyimpanan S3',!!(process.env.VIDEO_S3_BUCKET&&process.env.VIDEO_S3_REGION)],
+      ['Zernio',hasZernio()],
       ['Gemini',!!(process.env.GEMINI_API_KEY&&process.env.GEMINI_MODEL&&process.env.VIDEO_ANALYSIS_ENABLED==='true')],
       ['Shotstack sandbox',!!(process.env.SHOTSTACK_API_KEY&&process.env.SHOTSTACK_ENV==='stage'&&process.env.VIDEO_RENDER_ENABLED==='true')]
     ].map(([name,configured])=>({name,configured})):undefined;
-    return {projects:allowed.map(view),head:actor.role==='head',integrations};
+    return {projects:allowed.map(view),head:actor.role==='head',integrations,zReady:hasZernio(),canPublish:liveEnabled()};
   }
   if(input.action==='create')return change(({actor,projects},db)=>{
     if(!str(input.title,120)||!str(input.brief,2000)||![15,30].includes(input.duration))reject('Lengkapi judul, brief dan durasi.');
@@ -79,7 +83,69 @@ export async function production({input,store,profile,req}) {
     const p={id:randomUUID(),title:str(input.title,120),brief:str(input.brief,2000),link:str(input.link,100),target:input.duration*1000,owner:actor.role==='head'?'reva':actor.id,assets:[],versions:[],created:new Date().toISOString()};
     projects.unshift(p);return {id:p.id};
   });
+  if(['zaccounts','zreport','ztiktok','zschedule','zstatus'].includes(input.action)&&actor.role!=='head')reject('Akses ini khusus Head.',403);
+  const provider=zernio();
+  if(input.action==='zaccounts')return {accounts:await provider.accounts()};
+  if(input.action==='zreport')return syncReport(store,provider);
+  if(input.action==='ztiktok'){
+    const account=(await provider.accounts()).find(a=>a.id===input.account&&a.platform==='tiktok');
+    if(!account)reject('Akun TikTok tidak tersedia.');
+    const info=await provider.tiktok(account.id);
+    return {levels:(info.privacyLevels||[]).map(i=>i.value),allowed:info.postingLimits?.interactionSettings||{},canPost:info.creator?.canPostMore!==false};
+  }
   if(!p)reject('Pilih proyek.');
+  if(input.action==='approve'&&input.account){
+    if(actor.role!=='head')reject('Persetujuan memerlukan Head.',403);
+    const account=(await provider.accounts()).find(a=>a.id===input.account);
+    if(!account)reject('Akun publikasi sudah terputus.');
+    let tiktok;
+    if(account.platform==='tiktok'){
+      const info=await provider.tiktok(account.id),t=input.tiktok||{};
+      const settings=info.postingLimits?.interactionSettings||{};
+      if(info.creator?.canPostMore===false||!info.privacyLevels?.some(l=>l.value===t.privacyLevel)||!['brand_organic','brand_content','none'].includes(t.commercialContentType)||!t.consent)reject('Periksa pilihan privasi, pengungkapan merek dan izin musik TikTok.');
+      for(const [key,field] of [['allowComment','allow_comment'],['allowDuet','allow_duet'],['allowStitch','allow_stitch']]){
+        if(typeof t[key]!=='boolean'||(t[key]&&settings[field]?.enabled!==true))reject('Pilihan interaksi tidak tersedia untuk akun TikTok ini.');
+      }
+      if(t.commercialContentType==='brand_content'&&t.privacyLevel==='SELF_ONLY')reject('Konten sponsor tidak dapat menggunakan privasi pribadi.');
+      tiktok={privacyLevel:t.privacyLevel,commercialContentType:t.commercialContentType,allowComment:t.allowComment,allowDuet:t.allowDuet,allowStitch:t.allowStitch};
+    }
+    return change(({project,actor})=>{
+      lockedReview(project,actor,{...input,destination:account.platform+' · '+account.label});
+      Object.assign(project.approval,{account,...(tiktok?{tiktok}:{})});return {ok:true};
+    });
+  }
+  if(input.action==='zschedule'){
+    if(!liveEnabled())reject('Penjadwalan aktif hanya pada production yang diotorisasi.',403);
+    const {Bucket,client}=location();
+    const job=await change(({project})=>{
+      if(!input.approvedAt||project.approval?.at!==input.approvedAt)reject('Persetujuan berubah. Muat ulang sebelum mengirim.',409);
+      return reservePost(project,input.version);
+    });
+    let sent=false;
+    try{
+      const asset=p.assets.find(a=>a.ready&&a.id===job.approval.version&&a.sha256===job.approval.sha256);
+      if(!asset)reject('MP4 yang disetujui tidak tersedia.',409);
+      const source=await client.send(new GetObjectCommand({Bucket,...object(asset)}));
+      const bytes=Buffer.from(await source.Body.transformToByteArray());
+      if(createHash('sha256').update(bytes).digest('hex')!==asset.sha256)reject('Isi video berubah sejak persetujuan.',409);
+      const media=await provider.media(asset,bytes);
+      if(Date.parse(job.approval.schedule)<=Date.now())reject('Waktu tayang sudah lewat.',409);
+      sent=true;
+      const result=await provider.schedule(job.key,job.approval,media);
+      return change(({project})=>{Object.assign(project.publication,result);return {ok:true};});
+    }catch(error){
+      await change(({project})=>{if(project.publication?.key===job.key&&!project.publication.id){
+        if(sent)project.publication.status='unknown';else delete project.publication;
+      }return true;});throw error;
+    }
+  }
+  if(input.action==='zstatus'){
+    const job=p.publication;
+    if(!job)reject('Belum ada posting untuk diperiksa.');
+    const result=await provider.lookup(job.key,job.id);
+    if(!result)reject('ID posting belum ditemukan di Zernio. Periksa kembali sebelum menjadwalkan ulang.',409);
+    return change(({project})=>{if(project.publication?.key===job.key)Object.assign(project.publication,result);return {ok:true};});
+  }
   if(input.action==='upload'){
     const {Bucket,client}=location();
     if(input.rights!==true||!['source','reference','final'].includes(input.type)||!Number.isInteger(input.bytes)||input.bytes<12||input.bytes>maxFile||!Number.isInteger(input.ms)||input.ms<1||input.ms>180000||!/^[a-f0-9]{64}$/.test(input.sha256))reject('Gunakan MP4 berizin, maksimal 3 MiB dan 3 menit.');
