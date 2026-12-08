@@ -242,7 +242,7 @@ function marketingDesk(){
   }
   if(selected[0]==='engagement')return header+'<form class="panel desk-tool" id="engagement-form"><label class="form-field">Tayangan<input name="views" type="number" min="1" required></label><label class="form-field">Total interaksi<input name="actions" type="number" min="0" required></label><button class="button">Hitung</button><output></output></form>';
   if(selected[0]==='utm')return header+utmBuilder(true);
-  if(selected[0]==='video')return header+`<section class="panel desk-tool"><p>Susun highlight dari video mentah. Tambahkan referensi untuk mengikuti ritme potongan dan rasio layarnya. Gambar dipotong dari tengah dan audio berasal dari video mentah.</p>
+  if(selected[0]==='video')return header+`<section class="panel desk-tool"><a class="button primary" href="/produksi.html">Buka ruang produksi video</a><h2>Editor dasar</h2><p>Susun highlight dari video mentah. Tambahkan referensi untuk mengikuti ritme potongan dan rasio layarnya. Gambar dipotong dari tengah dan audio berasal dari video mentah.</p>
   <form id="highlight-form"><label class="form-field">Video mentah<input name="clip" type="file" accept="video/*" required></label><label class="form-field">Referensi (opsional)<input name="reference" type="file" accept="video/*"></label><label class="form-field">Durasi maksimal<select name="duration"><option value="15">15 detik</option><option value="30">30 detik</option></select></label>
   <button class="button primary">Buat highlight</button><button type="button" class="button" data-cancel-video hidden>Batalkan</button></form>
   <p id="video-progress" role="status"></p><div id="video-output"></div></section>

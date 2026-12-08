@@ -4,7 +4,8 @@
   "outputDirectory": "public",
   "functions": {
     "api/studio.js": {
-      "includeFiles": "public/index.html"
+      "includeFiles": "public/index.html",
+      "maxDuration": 60
     }
   },
   "rewrites": [
@@ -127,6 +128,14 @@
     {
       "source": "/api/head-sales",
       "destination": "/api/studio?studioPath=head-sales"
+    },
+    {
+      "source": "/api/video/projects",
+      "destination": "/api/studio?studioPath=video/projects"
+    },
+    {
+      "source": "/api/zernio/daily",
+      "destination": "/api/studio?studioPath=zernio/daily"
     }
   ],
   "headers": [
@@ -150,6 +159,12 @@
           "value": "strict-origin-when-cross-origin"
         }
       ]
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/zernio/daily",
+      "schedule": "0 22 * * *"
     }
   ]
 }
