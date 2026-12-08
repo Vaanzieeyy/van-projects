@@ -1,3 +1,4 @@
+import {cronAuthorized, logsEnabled, logView, linkPost, syncZernio, diagnosticReport} from './zernio-logs.mjs';
 import {promoPeriod} from './promo.mjs';
 import {issueCaptcha,checkCaptcha} from './captcha.mjs';
 import {vloggerView,changeVlogger} from './vlogger.mjs';
@@ -55,6 +56,11 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
         ? (typeof studioPath === 'string' ? '/api/'+studioPath : '/')
         : url.pathname;
       if (path.startsWith('/api/')) {
+        if(path==='/api/zernio/cron' && req.method==='GET'){
+          if(!cronAuthorized(req.headers.authorization,process.env.CRON_SECRET))throw fail('Akses ditolak.',401);
+          if(!logsEnabled())return send(200,{enabled:false});
+          return send(200,await syncZernio({store:store()}));
+        }
         if(req.headers['sec-fetch-site']==='cross-site' && req.method!=='GET')throw fail('Permintaan lintas situs ditolak.',403);
         if (req.method !== 'GET' && req.headers['x-content-studio'] !== '1') throw fail('Permintaan perubahan tidak valid.',403);
         if (path==='/api/release' && req.method==='GET') {
@@ -72,6 +78,28 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
         if (path==='/api/logout' && req.method==='POST') return send(200,{ok:true},{'Set-Cookie':await auth.logout(req)});
         viewer=await auth.profile(req);
         if (!viewer) throw fail('Silakan masuk terlebih dahulu.',401);
+        if(['/api/zernio/logs','/api/zernio/sync','/api/zernio/link'].includes(path)){
+          const authorize=db=>auth.profileIn(req,db)?.role==='head';
+          if(viewer.role!=='head')throw fail('Akses khusus Head.',403);
+          if(path==='/api/zernio/logs'&&req.method==='GET'){
+            const db=await store().get();if(!authorize(db))throw fail('Akses ditolak.',403);
+            return send(200,{...logView(db),enabled:logsEnabled()});
+          }
+          if(path==='/api/zernio/sync'&&req.method==='POST'){
+            if(!logsEnabled())throw fail('Integrasi Zernio belum diaktifkan.',503);
+            return send(200,await syncZernio({store:store(),authorize}));
+          }
+          if(path==='/api/zernio/link'&&req.method==='POST'){
+            const input=await body(req);
+            return send(200,await store().change(db=>{
+              if(!authorize(db))throw fail('Akses ditolak.',403);
+              const result=linkPost(db,input?.contentId,input?.postId);
+              logEvent(db,auth.profileIn(req,db),req,'Hubungkan post Zernio',{group:'content',target:input.contentId});
+              return result;
+            }));
+          }
+          throw fail('Metode tidak tersedia.',405);
+        }
         if(path==='/api/promo' && ['GET','POST'].includes(req.method)){
           if(viewer.role!=='head')throw fail('Harga modal hanya tersedia untuk Head.',403);
           const input=req.method==='POST'?await body(req,256000):null;
@@ -116,6 +144,7 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
           const db=await store().get(), role=auth.profileIn(req,db);
           if(!role)throw fail('Sesi berakhir. Silakan masuk lagi.',401);
           const answer=await answerShayla(input,workspaceState(db,role,false),{
+            zernioReport:role.role==='head'?()=>diagnosticReport(db):undefined,
             searchPosts:async keyword=>{
               const provider=social.dashboard().tiktokSearch?'TikTok':'PeerTube';
               const result=await social.search({platform:provider,keyword,mode:'keyword',days:30});
