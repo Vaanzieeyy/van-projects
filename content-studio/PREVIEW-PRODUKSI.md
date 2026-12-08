@@ -16,3 +16,8 @@ Masuk dengan akun preview, kemudian buka **Tools Marketing → Studio video → 
 - Untuk membatalkan pengujian, nonaktifkan kedua flag dan redeploy preview. Snapshot Redis dan cadangkan bucket sebelum migrasi production.
 
 [Google AI Studio](https://aistudio.google.com/) · [Shotstack](https://shotstack.io/docs/api/) · [Amazon S3](https://aws.amazon.com/s3/pricing/)
+
+## Setup dari laptop
+Diperlukan Python 3. Dengan terminal interaktif di folder `content-studio`, jalankan `python setup/preview.py` untuk melihat nama konfigurasi yang tersedia. Buat token Vercel yang bisa mengelola environment preview dan deployment untuk tim marketing-josjis melalui https://vercel.com/account/tokens. Masukkan langsung di terminal. Skrip memeriksa nama proyek dan repo, serta menyembunyikan input key dan password.
+
+Untuk mengisi environment dari akun vendor yang sudah disiapkan dan membuat preview baru, jalankan `python setup/preview.py --apply login redis s3 gemini shotstack --deploy`. Di Windows perintah `py -3` juga bisa menggantikan `python`. Gunakan password dan database khusus preview. Enter melewati isian. Nilai yang sudah ada khusus branch dipertahankan. Periksa flag yang sudah tersimpan di Vercel bila perlu mengaktifkannya. Pembuatan deployment bersifat asinkron. Status tersedia di halaman Deployments. Untuk retry setelah koneksi terputus, jalankan mode pemeriksaan terlebih dahulu.
