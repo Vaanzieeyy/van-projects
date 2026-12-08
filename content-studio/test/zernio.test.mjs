@@ -38,3 +38,18 @@ test('consecutive report requests reuse the cached result',async()=>{
  const provider={report:async()=>{calls++;return {at:'2026-12-08',rows:[]};}};
  await syncReport(store,provider);assert.equal((await syncReport(store,provider)).at,'2026-12-08');assert.equal(calls,1);
 });
+test('24-hour log pages use fixed bounds and omit raw provider payloads',async()=>{
+ const end=new Date(Date.now()-1000).toISOString();
+ const provider=client({ZERNIO_PROFILE_ID:'brand',ZERNIO_API_KEY:'unit-test'},async(url,options)=>{
+   assert.equal(url.pathname,'/api/v1/logs');assert.equal(url.searchParams.get('skip'),'50');
+   assert.equal(url.searchParams.get('profileId'),'brand');assert.equal(options.headers.Authorization,'Bearer unit-test');
+   assert.equal(Date.parse(end)-Date.parse(url.searchParams.get('from')),86400000);
+   return Response.json({logs:[{created_at:end,profile_id:'brand',action:'post.failed',status:'failed',status_code:422,request_body:'private'},{created_at:end,profile_id:'other'}],pagination:{hasMore:true}});
+ });
+ const page=await provider.logs({skip:50,to:end});assert.equal(page.rows.length,1);assert.equal(page.next,52);
+ assert.deepEqual(page.rows[0],{at:end,action:'post.failed',platform:'',status:'failed',http:422});
+ await assert.rejects(provider.logs({skip:-1}));
+});
+test('activity logs require Head access',async()=>{
+ await assert.rejects(production({input:{action:'zlogs'},store:{get:async()=>({})},profile:()=>({role:'digital-marketing',canEdit:true}),req:{}}),{status:403});
+});

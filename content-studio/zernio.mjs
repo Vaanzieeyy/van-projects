@@ -22,6 +22,20 @@ export function client(env=process.env,request=fetch){
     return r.json();
   }
   return {
+    async logs({skip=0,to}={}){
+      const now=Date.now(),end=to===undefined?now:Date.parse(to);
+      if(!Number.isSafeInteger(skip)||skip<0||!Number.isFinite(end)||end>now||end<now-86400000)fail('Periode log kedaluwarsa. Perbarui daftar.');
+      const until=new Date(end).toISOString(),from=new Date(end-86400000).toISOString();
+      const profileId=await profile();
+      const data=await call('logs',{type:'all',profileId,days:'2',from,to:until,limit:'50',skip:String(skip)});
+      if(!Array.isArray(data.logs))fail('Format log Zernio belum dikenali.',502);
+      const rows=data.logs.filter(l=>l&&(!l.profile_id||l.profile_id===profileId)&&Date.parse(l.created_at)>=end-86400000&&Date.parse(l.created_at)<=end).map(l=>({
+        at:l.created_at,action:String(l.operation_id||l.action||l.type||'Aktivitas').slice(0,100),platform:String(l.platform||'').slice(0,32),
+        status:['success','failed','pending','skipped'].includes(l.status)?l.status:null,
+        http:Number.isInteger(l.status_code)?l.status_code:null
+      })).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
+      return {to:until,rows,next:data.pagination?.hasMore&&data.logs.length?skip+data.logs.length:null};
+    },
     async accounts(){
       const data=await call('accounts',{profileId:await profile(),category:'social',status:'connected',excludeHidden:'true'});
       return data.accounts.filter(a=>videoPlatforms.has(a.platform)&&a.enabled!==false).map(a=>({id:a._id,platform:a.platform,label:a.username||a.displayName||a.platform}));

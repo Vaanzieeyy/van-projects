@@ -22,6 +22,33 @@ async function chooseAccount(){
   }
 }
 approvalForm.elements.account.onchange=()=>chooseAccount().catch(e=>el('notice').textContent=e.message);
+let logNext=null,logEnd,logBusy=false,logAttempt=0;
+async function refreshLogs(more=false){
+  if(!head||!zReady||logBusy||document.hidden)return;
+  logBusy=true;logAttempt=Date.now();
+  el('z-log-refresh').disabled=true;el('z-log-more').disabled=true;
+  try{
+    const page=await api(more?{action:'zlogs',skip:logNext,to:logEnd}:{action:'zlogs'});
+    const list=el('z-log-list');
+    if(!more)list.replaceChildren();
+    for(const row of page.rows){
+      const item=document.createElement('li');
+      const failed=row.status==='failed'||row.http>=400;
+      const label=failed?'Gagal':({success:'Berhasil',pending:'Menunggu',skipped:'Dilewati'})[row.status]||'Status belum tersedia';
+      const time=new Date(row.at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'short',timeStyle:'short'});
+      item.textContent=[time+' WIB',row.action,row.platform,label,row.http?'HTTP '+row.http:''].filter(Boolean).join(' · ');
+      if(failed)item.classList.add('log-failed');
+      list.append(item);
+    }
+    logNext=page.next;logEnd=page.to;
+    el('z-log-more').hidden=logNext===null;
+    el('z-log-note').textContent=list.children.length?'Aktivitas 24 jam hingga '+new Date(logEnd).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB.':'Belum ada aktivitas dalam periode 24 jam ini.';
+  }catch(e){el('z-log-note').textContent='Log belum dapat diperbarui. '+e.message;}
+  finally{logBusy=false;el('z-log-refresh').disabled=false;el('z-log-more').disabled=false;}
+}
+el('z-log-refresh').onclick=()=>refreshLogs();
+el('z-log-more').onclick=()=>refreshLogs(true);
+setInterval(()=>{if(Date.now()-logAttempt>=300000&&el('z-log-list').children.length<=50)refreshLogs();},60000);
 async function refreshReport(){
   if(!head||!zReady||reading||document.hidden)return;
   reading=true;
@@ -74,6 +101,9 @@ function render(){
 }
 async function load(selected){
   const data=await api();projects=data.projects;head=data.head;live=data.canPublish;zReady=data.zReady;
+  el('z-log-panel').hidden=!head;el('z-log-refresh').disabled=!zReady;
+  if(head&&zReady&&!logAttempt)refreshLogs();
+  if(head&&!zReady)el('z-log-note').textContent='Hubungkan Zernio untuk melihat aktivitas profil brand.';
   el('z-report').hidden=!head;
   if(head&&zReady&&Date.now()-accountAttempt>60000){
     accountAttempt=Date.now();

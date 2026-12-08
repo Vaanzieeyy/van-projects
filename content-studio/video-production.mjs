@@ -83,9 +83,10 @@ export async function production({input,store,profile,req}) {
     const p={id:randomUUID(),title:str(input.title,120),brief:str(input.brief,2000),link:str(input.link,100),target:input.duration*1000,owner:actor.role==='head'?'reva':actor.id,assets:[],versions:[],created:new Date().toISOString()};
     projects.unshift(p);return {id:p.id};
   });
-  if(['zaccounts','zreport','ztiktok','zschedule','zstatus'].includes(input.action)&&actor.role!=='head')reject('Akses ini khusus Head.',403);
+  if(['zlogs','zaccounts','zreport','ztiktok','zschedule','zstatus'].includes(input.action)&&actor.role!=='head')reject('Akses ini khusus Head.',403);
   const provider=zernio();
   if(input.action==='zaccounts')return {accounts:await provider.accounts()};
+  if(input.action==='zlogs')return provider.logs({skip:input.skip,to:input.to});
   if(input.action==='zreport')return syncReport(store,provider);
   if(input.action==='ztiktok'){
     const account=(await provider.accounts()).find(a=>a.id===input.account&&a.platform==='tiktok');
