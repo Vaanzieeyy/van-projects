@@ -1,7 +1,8 @@
 const el=id=>document.getElementById(id);
+const sessionHeaders={'x-marketing-tab':localStorage.getItem('marketingku.browser')||''};
 let projects=[],current,head=false,busy=false;
 async function api(input){
-  const r=await fetch('/api/video/projects',input?{method:'POST',headers:{'Content-Type':'application/json','x-content-studio':'1'},body:JSON.stringify(input)}:{});
+  const r=await fetch('/api/video/projects',input?{method:'POST',headers:{...sessionHeaders,'Content-Type':'application/json','x-content-studio':'1'},body:JSON.stringify(input)}:{headers:sessionHeaders});
   const result=await r.json();
   if(r.status===401){location.replace('/');throw Error('Masuk untuk membuka proyek.');}
   if(!r.ok)throw Error(result.error||'Permintaan gagal. Coba lagi.');
@@ -25,10 +26,12 @@ function render(){
   el('review').hidden=!version;el('head').hidden=!head;
   el('version').textContent=version?'Versi '+current.versions.length+' · '+(version.ms/1000)+' detik':'';
   el('comments').replaceChildren(...(version?.comments||[]).map(c=>{const li=document.createElement('li');li.textContent=c.ms/1000+' dtk · '+c.by+' · '+c.note;return li;}));
-  el('approval').textContent=current.approval?'Disetujui untuk '+current.approval.destination+(current.lastSimulation?.at&&current.lastSimulation.version===version.id?' · Simulasi tersimpan':''):'Menunggu persetujuan.';
+  el('approval').textContent=current.approval?'Disetujui untuk '+current.approval.destination+(current.lastSimulation?.at&&current.lastSimulation.version===version.id&&current.lastSimulation.schedule===current.approval.schedule&&current.lastSimulation.caption===current.approval.caption&&current.lastSimulation.destination===current.approval.destination?' · Simulasi tersimpan':''):'Menunggu persetujuan.';
 }
 async function load(selected){
   const data=await api();projects=data.projects;head=data.head;
+  el('connections').hidden=!head;
+  el('providers').replaceChildren(...(data.integrations||[]).map(i=>{const li=document.createElement('li');li.textContent=i.name+' · '+(i.configured?'Konfigurasi terisi, koneksi belum diuji':'Menunggu konfigurasi');return li;}));
   el('projects').replaceChildren(...projects.map(p=>new Option(p.title,p.id)));
   if(selected&&projects.some(p=>p.id===selected))el('projects').value=selected;
   render();el('workspace').hidden=false;
@@ -81,7 +84,7 @@ document.addEventListener('click',e=>{
 });
 run(async()=>{
   await load();
-  const response=await fetch('/api/state');if(response.ok){
+  const response=await fetch('/api/state',{headers:sessionHeaders});if(response.ok){
     const state=await response.json();
     for(const row of [...(state.tasks||[]),...(state.content||[])])el('create').elements.link.add(new Option(row.title,row.id));
   }

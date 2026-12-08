@@ -15,3 +15,19 @@ test('only Head approves exact file and schedule; review invalidates authorizati
  lockedReview(p,{name:'Reva'},{action:'comment',version:'v',ms:500,note:'Periksa roda.'});assert.equal(p.approval,null);
  assert.throws(()=>lockedReview(p,actor,{action:'simulate',version:'v'}));
 });
+test('project ownership persists and config is visible only to head',async()=>{
+ const {production}=await import('../video-production.mjs');
+ const db={tasks:[{id:'task'}],content:[]},store={get:async()=>db,change:async f=>f(db)};
+ const call=(id,role,input)=>production({input,store,profile:()=>({id,role,canEdit:true,name:id}),req:{headers:{}}});
+ const {id}=await call('reva','digital-marketing',{action:'create',title:'Roda',brief:'Demo',duration:15,link:'task'});
+ const list=await call('reva','digital-marketing',{action:'list'});assert.equal(list.projects[0].id,id);assert.equal(list.integrations,undefined);
+ assert.equal((await call('other','digital-marketing',{action:'list'})).projects.length,0);
+ await assert.rejects(call('other','digital-marketing',{action:'play',project:id,asset:'x'}),{status:404});
+ assert.equal((await call('vanza','head',{action:'list'})).integrations.length,3);
+});
+test('metadata parser reads actual duration and rejects damaged MP4',async()=>{
+ const {mp4Duration}=await import('../video-metadata.mjs');
+ const {readFile}=await import('node:fs/promises');
+ assert.equal(mp4Duration(await readFile(new URL('../public/login-loop.mp4',import.meta.url))),18467);
+ assert.equal(mp4Duration(Buffer.alloc(30)),null);
+});
