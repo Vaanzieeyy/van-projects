@@ -1,7 +1,7 @@
 import deployment from './vercel.json' with {type:'json'};
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { resolve, extname } from 'node:path';
+import { resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sqliteStore } from './sqlite-store.mjs';
 import { localPasswords } from './local-accounts.mjs';
@@ -24,7 +24,7 @@ const handle = studioHandler({
   passwords,
   async staticResponse(path,req,res) {
     const file = resolve(publicDir,'.'+decodeURIComponent(path));
-    if (!file.startsWith(publicDir+'/')) throw Object.assign(new Error('Halaman tidak ditemukan.'),{status:404});
+    if (!file.startsWith(publicDir+sep)) throw Object.assign(new Error('Halaman tidak ditemukan.'),{status:404});
     const data = await readFile(file);
     return res.writeHead(200,{'Content-Type':types[extname(file)] || 'application/octet-stream'}).end(req.method==='HEAD'?undefined:data);
   }

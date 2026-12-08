@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
+  "buildCommand": "npm run build:vercel",
   "outputDirectory": "public",
   "functions": {
     "api/studio.js": {
@@ -8,6 +9,16 @@
       "maxDuration": 60
     }
   },
+  "crons": [
+    {
+      "path": "/api/zernio/cron",
+      "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/zernio/daily",
+      "schedule": "0 22 * * *"
+    }
+  ],
   "rewrites": [
     {
       "source": "/",
@@ -102,6 +113,10 @@
       "destination": "/api/studio?studioPath=activity"
     },
     {
+      "source": "/api/zernio/:action",
+      "destination": "/api/studio?studioPath=zernio/:action"
+    },
+    {
       "source": "/api/profile",
       "destination": "/api/studio?studioPath=profile"
     },
@@ -132,10 +147,6 @@
     {
       "source": "/api/video/projects",
       "destination": "/api/studio?studioPath=video/projects"
-    },
-    {
-      "source": "/api/zernio/daily",
-      "destination": "/api/studio?studioPath=zernio/daily"
     }
   ],
   "headers": [
@@ -159,12 +170,6 @@
           "value": "strict-origin-when-cross-origin"
         }
       ]
-    }
-  ],
-  "crons": [
-    {
-      "path": "/api/zernio/daily",
-      "schedule": "0 22 * * *"
     }
   ]
 }

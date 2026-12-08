@@ -958,7 +958,20 @@ const safeEvidence = url => /^https?:\/\//i.test(url || '');
 const evidenceLink = url => safeEvidence(url) ? `<a class="text-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Buka bukti ${icon('right')}</a>` : '—';
 
 let trackerStage='',trackerQuery='',auditActor='';
-const entityNames={content:'Konten',tasks:'Tugas',research:'Riset',marketing:'Strategi',competitors:'Kompetitor',profile:'Profil'};
+const entityNames={content:'Konten',tasks:'Tugas',research:'Riset',marketing:'Strategi',competitors:'Kompetitor',profile:'Profil',zernio:'Zernio'};
+const publicationLabels={published:'Tayang',partial:'Sebagian tayang',failed:'Gagal tayang',pending:'Menunggu publikasi',cancelled:'Dibatalkan',removed:'Dihapus dari platform',unknown:'Belum diketahui'};
+const zernioPlatforms={tiktok:'TikTok',instagram:'Instagram',youtube:'YouTube',twitter:'X',linkedin:'LinkedIn',googlebusiness:'Google Business',whatsapp:'WhatsApp',other:'Platform lain'};
+const zernioPlatform=value=>zernioPlatforms[value]??value.charAt(0).toUpperCase()+value.slice(1);
+function trackerPublication(item){
+  const post=item.zernio;
+  if(!post)return 'Belum tertaut';
+  const targets=post.targets.map(target=>text(zernioPlatform(target.platform))+' · '+text(publicationLabels[target.status])).join('<br>');
+  return `<details><summary>${post.error?'Pemeriksaan gagal':text(publicationLabels[post.status])}</summary>
+    ${post.error?`<span class="subline">${esc(post.error)} Berikut hasil cek terakhir.</span>`:''}
+    ${db.zernioState!=='ready'?'<span class="subline">Pembaruan Zernio sedang nonaktif.</span>':''}
+    <span class="subline">${targets||'Belum ada status per platform.'}</span>
+    <span class="subline">${completedDate(post.checkedAt)}</span></details>`;
+}
 function trackerRows(){
   const tasksByContent=new Map();
   for(const task of db.tasks){
@@ -966,23 +979,27 @@ function trackerRows(){
     tasksByContent.get(task.contentId).push(task);
   }
   const rows=sorted(db.content,'date').filter(item=>(!trackerStage||item.status===trackerStage) && item.title.toLowerCase().includes(trackerQuery.toLowerCase()));
-  return table(['Konten','Tahap','PIC','Tayang','Tugas terkait','Tayangan','Hasil'],rows.map(item=>{
+  const showPublication=!db.demo&&(db.zernioState==='ready'||db.content.some(item=>item.zernio));
+  return table(['Konten','Tahap','PIC','Jadwal','Tugas terkait','Tayangan','Hasil',...(showPublication?['Publikasi Zernio']:[])],rows.map(item=>{
     const linked=tasksByContent.get(item.id)??[];
     return [action('content',item.id,item.title)+'<small class="subline">'+text(item.channel)+'</small>',tag(item.status),text(item.owner),briefDate.format(dateObj(item.date)),
       linked.map(t=>action('tasks',t.id,t.title)+'<small class="subline">'+text(t.status)+'</small>').join('')||'—',
-      metricText(item.tracking?.views??item.metrics?.views),action('metrics',item.id,item.metrics||item.tracking?'Lihat hasil':'Catat hasil')];
+      metricText(item.tracking?.views??item.metrics?.views),action('metrics',item.id,item.metrics||item.tracking?'Lihat hasil':'Catat hasil'),
+      ...(showPublication?[trackerPublication(item)]:[])];
   }),'Tidak ada konten yang cocok dengan filter ini.');
 }
 let trackerLoading=false;
-async function reloadTracker(){
+async function reloadTracker(manual=false){
   if(trackerLoading || !db || db.demo || page()!=='tracker' || document.hidden)return;
   const current=db;
   trackerLoading=true;
   try{
     const next=await api('/api/state');
     if(db!==current || page()!=='tracker')return;
+    const rows=document.querySelector('#tracker-rows');
+    if(!manual && (rows.contains(document.activeElement)||rows.querySelector('details[open]')))return;
     db=next;
-    document.querySelector('#tracker-rows').innerHTML=trackerRows();
+    rows.innerHTML=trackerRows();
   }catch(error){
     if(db===current && page()==='tracker'){
       if(error.status===401)showLogin();else notify(error.message);
@@ -992,6 +1009,14 @@ async function reloadTracker(){
 setInterval(reloadTracker,60000);
 function trackerPage(){
   return heading('Tracker konten','Telusuri satu konten dari brief, tugas produksi, dan jadwal tayang hingga hasilnya.',db.demo?'':'<button type="button" class="button" data-tracker-refresh>Perbarui data</button>')+
+    (assignable()&&db.zernioState==='ready'? `<details class="panel zernio-link-panel">
+      <summary>Tautkan unggahan Zernio</summary>
+      <form id="zernio-link" class="toolbar zernio-toolbar">
+        <label class="form-field"><span>Konten</span><select name="contentId" required><option value="">Pilih konten</option>${sorted(db.content,'date').map(item=>`<option value="${esc(item.id)}">${esc(item.title)} · ${esc(item.channel)} · ${esc(item.date)}</option>`).join('')}</select></label>
+        <label class="form-field"><span>ID unggahan Zernio</span><input name="postId" required maxlength="100" pattern="[A-Za-z0-9_\\-]+" autocomplete="off"></label>
+        <button class="button primary" type="submit">Tautkan dan periksa</button>
+        <output aria-live="polite"></output>
+      </form><p class="social-caption">ID baru mengganti tautan pada konten yang sama.</p></details>`:'')+
     `<section class="panel"><div class="toolbar"><label class="form-field"><span>Cari judul</span><input id="tracker-query" type="search" value="${esc(trackerQuery)}"></label>
     <label class="form-field"><span>Tahap konten</span><select id="tracker-stage">${options(stages,trackerStage,'Semua tahap')}</select></label></div>
     <div id="tracker-rows">${trackerRows()}</div></section>`;
@@ -1000,7 +1025,43 @@ function activityPage(){
   return heading('Log akses dan perubahan','Akun, waktu WIB, dan IP koneksi dicatat saat ruang kerja dibuka atau data diubah.')+
     `<section class="panel"><div class="toolbar"><label class="form-field"><span>Akun</span><select id="activity-actor" aria-label="Akun">${options(['Vanza','Reva'],auditActor,'Semua akun')}</select></label>
     <button class="button" type="button" data-activity-refresh>Perbarui log</button></div>
-    <div id="activity-rows" aria-live="polite"></div><p class="social-caption">Maksimal 500 peristiwa dalam 30 hari terakhir. Akses dari akun dan IP yang sama dirangkum per 10 menit. Satu IP bisa digunakan oleh beberapa orang.</p></section>`;
+    <div id="activity-rows" aria-live="polite"></div><p class="social-caption">Maksimal 500 peristiwa dalam 30 hari terakhir. Akses dari akun dan IP yang sama dirangkum per 10 menit. Satu IP bisa digunakan oleh beberapa orang.</p></section>`+
+    (db.demo?'':`<section class="panel">${panelHead('Aktivitas Zernio','Riwayat aktivitas publikasi dari Zernio. Hasil tayang per platform tersedia di Tracker Konten.')}
+      <div class="toolbar"><button class="button primary" type="button" data-zernio-sync ${db.zernioState==='ready'?'':'disabled'}>Sinkronkan Zernio</button><output id="zernio-action" aria-live="polite"></output></div>
+      <div id="zernio-activity" aria-live="polite" aria-busy="true">Memuat aktivitas Zernio…</div></section>`);
+}
+function renderZernioActivity(slot,logs){
+  if(!slot?.isConnected)return;
+  const status={disabled:'Sinkronisasi dinonaktifkan.',setup:'Head perlu menghubungkan akun Zernio.'}[logs.state];
+  const freshness=logs.syncedAt?'Log terakhir diambil '+completedDate(logs.syncedAt)+'.':'Belum ada sinkronisasi log yang berhasil.';
+  const limit=logs.hasMore?'Masih ada halaman lain di Zernio.':'';
+  const logStatus={success:'Berhasil',failed:'Gagal',pending:'Menunggu',skipped:'Dilewati',unknown:'Belum diketahui'};
+  slot.innerHTML=`<p class="social-caption">${esc([status,freshness,logs.error&&('Upaya '+completedDate(logs.attemptedAt)+' gagal. '+logs.error),`Maksimal ${logs.limit} aktivitas dari ${logs.days} hari terakhir.`,limit].filter(Boolean).join(' '))}</p>`+
+    (logs.syncedAt?table(['Waktu (WIB)','Platform','Peristiwa','Hasil aktivitas'],logs.entries.map(entry=>[
+      completedDate(entry.at),text(zernioPlatform(entry.platform)),text(entry.action==='other'?'Aktivitas publikasi':entry.action),text(logStatus[entry.status])
+    ]),'Zernio belum mencatat aktivitas publikasi dalam periode ini.'):'');
+  slot.setAttribute('aria-busy','false');
+}
+async function loadZernioActivity(button){
+  const slot=document.querySelector('#zernio-activity');
+  if(!slot)return;
+  const output=document.querySelector('#zernio-action');
+  if(button){button.disabled=true;output.textContent='Sinkronisasi berjalan…';}
+  try{
+    if(button){
+      const result=await api('/api/zernio/sync','POST',{});
+      output.textContent=`${result.checked} unggahan diperiksa. ${result.failed} gagal diperiksa.`;
+      renderZernioActivity(slot,result.logs);
+      if(slot.isConnected)loadActivity();
+    }else renderZernioActivity(slot,await api('/api/zernio/logs'));
+  }catch(error){
+    if(!slot.isConnected)return;
+    if(error.status===401)showLogin();
+    else (button?output:slot).textContent=error.message;
+  }finally{
+    slot.setAttribute('aria-busy','false');
+    if(button)button.disabled=false;
+  }
 }
 async function loadActivity(){
   const slot=document.querySelector('#activity-rows');
@@ -1105,7 +1166,7 @@ function render() {
   render.previousPage=location.hash;
   updateChat();
   tickClock(true);
-  if(db && name==='aktivitas')loadActivity();
+  if(db && name==='aktivitas'){loadActivity();loadZernioActivity();}
   if(db && name==='feed') startFeed();
   if(socialPage() && !db.demo && !socialView.request && !socialView.error && (researchTab==='competitor'||socialView.keyword.trim()))document.querySelector('#social-search')?.requestSubmit();
   if(socialPage() && db.profile.role==='head' && !db.demo && !platformConfig && !loadingConfig) readPlatformConfig();
@@ -1352,8 +1413,9 @@ app.addEventListener('click',e=>{
   if(!db) return;
   const target=e.target.closest('button');
   if(!target) return;
-  if(target.hasAttribute('data-tracker-refresh')){reloadTracker();return;}
+  if(target.hasAttribute('data-tracker-refresh')){reloadTracker(true);return;}
   if(target.hasAttribute('data-activity-refresh')){loadActivity();return;}
+  if(target.hasAttribute('data-zernio-sync')){loadZernioActivity(target);return;}
   if(target.dataset.feedPlatform){feed.platform=target.dataset.feedPlatform;resetFeed();render();return;}
 
 
@@ -1434,6 +1496,27 @@ app.addEventListener('input',e=>{
   if(name){filter[name]=e.target.value;document.querySelector('#calendar-results').innerHTML=calendarView(calendarItems());}
 });
 app.addEventListener('submit',async event=>{
+  if(event.target.id==='zernio-link'){
+    event.preventDefault();
+    const form=event.target;
+    const input=Object.fromEntries(new FormData(form));
+    const button=form.querySelector('button');
+    const output=form.querySelector('output');
+    button.disabled=true;
+    output.textContent='Memeriksa unggahan…';
+    try{
+      const post=await api('/api/zernio/link','POST',input);
+      if(!form.isConnected)return;
+      const item=db.content.find(item=>item.id===input.contentId);
+      if(item)item.zernio=post;
+      document.querySelector('#tracker-rows').innerHTML=trackerRows();
+      output.textContent='Tautan tersimpan. '+publicationLabels[post.status]+'.';
+      form.reset();
+    }catch(error){
+      if(form.isConnected)output.textContent=error.message;
+    }finally{button.disabled=false;}
+    return;
+  }
 
   if(event.target.id==='highlight-form'){event.preventDefault();await runHighlight(event.target);return;}
   if(event.target.id==='engagement-form'){event.preventDefault();const f=event.target;f.querySelector('output').textContent=(100*Number(f.elements.actions.value)/Number(f.elements.views.value)).toLocaleString('id-ID',{maximumFractionDigits:2})+'% interaksi per tayangan';return;}

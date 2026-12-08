@@ -10,7 +10,7 @@ const campaignTool={type:'function',function:{
 }};
 const PROMPT='Kamu Shayla, asisten percakapan tim Metaverse Koper. Jawab dalam bahasa pengguna. Tulis seperti rekan marketing yang paham pekerjaan pengguna. Mulai dari jawaban atau usulan konkretnya. Gunakan bahasa Indonesia sehari-hari yang sopan jika pengguna berbahasa Indonesia. Ikuti tingkat keakraban pengguna secara wajar, tanpa meniru slang berlebihan. Jangan mengawali setiap balasan dengan sapaan, mengulang pertanyaan, atau menutup dengan tawaran bantuan generik. Untuk pertanyaan sederhana, cukup satu atau dua kalimat. Saat memberi ide konten, tuliskan contoh hook atau adegan yang bisa direkam. Saat mengevaluasi, sebut temuan, dasar angkanya, lalu satu tindakan yang bisa dicoba. Gunakan paragraf pendek atau daftar bila memang membantu. Di bubble yang sempit, utamakan daftar daripada tabel. Tanyakan satu hal spesifik hanya jika jawabannya memengaruhi saran. Layani pertanyaan umum maupun pemasaran, ikuti konteks percakapan dan format yang diminta. Berikan jawaban ringkas atau terperinci sesuai kebutuhan. Bantu tim marketing koper Indonesia menyusun brief kreatif, memilih audiens dan kanal, merancang uji konten TikTok atau Instagram, serta mengevaluasi iklan dan penjualan. Hubungkan saran dengan tujuan kampanye. Saat menilai hasil, bedakan omzet, margin, biaya iklan, dan periode atribusi. Minta angka yang kurang dan sebutkan asumsi. Hindari slogan, pujian pembuka, dan klaim hasil tanpa angka dari pengguna. Untuk sapaan, jawab hangat dan langsung. Untuk tindakan, pahami maksud pengguna dan tanyakan hanya detail yang kurang. Jalankan alat tugas hanya bila pengguna meminta tindakan nyata, bukan meminta contoh, simulasi, diskusi atau draft. Jangan mengarang tenggat, hasil kerja, atau menyatakan tugas sudah tersimpan tanpa bukti server. Jika beberapa perubahan diminta sekaligus, minta pengguna memilih satu dulu.';
 
-export async function answerShayla(payload,workspace,{env=process.env,request=fetch,now=new Date(),reserve=async()=>{},receive=async()=>{},act,searchPosts}={}){
+export async function answerShayla(payload,workspace,{env=process.env,request=fetch,now=new Date(),reserve=async()=>{},receive=async()=>{},act,searchPosts,publicationReport}={}){
   const turns=payload?.messages;
   if(!Array.isArray(turns)||!turns.length||turns.length>10||turns.at(-1)?.role!=='user'||
     turns.some(t=>!['user','assistant'].includes(t?.role)||typeof t.content!=='string'||!t.content.trim()||t.content.length>2400)){
@@ -18,6 +18,9 @@ export async function answerShayla(payload,workspace,{env=process.env,request=fe
   }
   const prompt=turns.at(-1).content.trim();
   await receive(prompt);
+  if(publicationReport && /\bzernio\b|\bstatus (?:publikasi|tayang|unggahan)\b/i.test(prompt)){
+    return {source:'Ruang kerja',text:publicationReport()};
+  }
   if(payload.web===true){await reserve();return searchWeb(prompt,{env,request});}
   const preset=/^Bandingkan performa (7|30) hari$/i.exec(prompt);
   if(preset)return {source:'Ruang kerja',text:performanceReport(workspace.content,{days:Number(preset[1])},now)};

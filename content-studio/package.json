@@ -5,7 +5,10 @@
   "type": "module",
   "scripts": {
     "start": "node --env-file-if-exists=.env server.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "env:check": "node --env-file-if-exists=.env env-check.mjs",
+    "zernio:check": "node --env-file-if-exists=.env zernio-check.mjs",
+    "build:vercel": "node env-check.mjs"
   },
   "engines": {
     "node": "24.x"

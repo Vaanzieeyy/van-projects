@@ -1,5 +1,25 @@
 # Menjalankan Marketingku v1 di Vercel
 
+## Preview otomatis
+
+Gunakan integrasi Git Vercel pada proyek `marketingkuv1` dengan repositori `Vaanzieeyy/van-projects`, Root Directory `content-studio`, framework Other dan Node.js 24.x. Push ke branch pengembangan memicu Vercel Preview setelah integrasi aktif. Pastikan branch pengembangan berbeda dari Production Branch di dashboard. Perubahan ke branch Production memerlukan ACC Vanza.
+
+Di Environment Variables, pilih Preview atau branch pengujian yang tepat. Gunakan Upstash pengujian dan set `CONTENT_STUDIO_REDIS_KEY` ke namespace khusus, misalnya `metaverse:content-studio:preview:zernio`. Vercel menjalankan pemeriksaan konfigurasi saat build. API juga menolak membuka penyimpanan Preview jika namespace atau variabel wajib belum valid.
+
+| Variabel Preview | Pengaturan |
+| --- | --- |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Koneksi Upstash pengujian. Kode juga mendukung pasangan lama `KV_REST_API_URL`, `KV_REST_API_TOKEN`. |
+| `STUDIO_VANZA_PASSWORD`, `STUDIO_REVA_PASSWORD` | Dua password pengujian yang berbeda, masing-masing minimal 16 karakter. |
+| `STUDIO_ACCOUNT_REVISION` | Pertahankan nilai untuk akun Preview yang sudah berjalan. |
+| `ZERNIO_LOGS_ENABLED`, `ZERNIO_API_KEY` | Mulai dengan `false`, lalu aktifkan setelah isolasi dan akses baca Zernio terverifikasi. |
+| `CRON_SECRET` | Secret minimal 32 karakter untuk menguji rute cron. |
+
+`npm run env:check -- --preview` hanya mencetak nama dan status variabel. `npm run zernio:check` menjalankan satu GET ke API logs dan melaporkan jumlah aktivitas tanpa menampilkan isi respons. Untuk pengembangan lokal, simpan konfigurasi di `.env` yang diabaikan Git dan gunakan `CONTENT_STUDIO_DATA=./data-preview`.
+
+Setelah fitur aktif, akun Head menautkan ID unggahan lewat Tracker Konten dan dapat menjalankan **Sinkronkan Zernio** di Log Aktivitas. Minta Shayla **Status publikasi Zernio** untuk memeriksa hasil terakhir dalam cakupan akun aktif. Tracker menyimpan tahap kerja dan status publikasi per platform secara terpisah.
+
+Konfigurasi cron menetapkan pukul 09.00 WIB. Vercel hanya menjalankan scheduler di Production. Di Preview, Head dapat menjalankan sinkronisasi manual. Tier Hobby menjalankan jadwal harian dalam rentang jam tersebut. [Integrasi Git Vercel](https://vercel.com/docs/git/vercel-for-github) · [Cron Vercel](https://vercel.com/docs/schedules/cron-jobs/manage-cron-jobs)
+
 ## Token layanan
 
 Aktifkan layanan yang diperlukan. Simpan nilai rahasia langsung di Project Settings → Environment Variables pada proyek marketingkuv1. Pilih Production. Jika perlu menguji Preview, gunakan kredensial pengujian tersendiri.

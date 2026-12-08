@@ -1,5 +1,4 @@
 import {syncReport,configured as zernioConfigured} from './zernio.mjs';
-import {timingSafeEqual} from 'node:crypto';
 import {production} from './video-production.mjs';
 import {promoPeriod} from './promo.mjs';
 import {issueCaptcha,checkCaptcha} from './captcha.mjs';
@@ -14,6 +13,7 @@ import { applyChange, workspaceState } from './state.mjs';
 import { socialService, recordSnapshot } from './social.mjs';
 import { trendService } from './trends.mjs';
 import { accountAuth } from './auth.mjs';
+import {acceptsCron,linkZernio,syncZernio,zernioClient,zernioReport,zernioView} from './zernio-monitoring.mjs';
 
 function fail(message,status=400) {
   return Object.assign(new Error(message),{status});
@@ -42,7 +42,7 @@ async function body(request,limit=32768) {
 
 const html = new URL('./public/index.html',import.meta.url);
 
-export function studioHandler({store, secureCookie=false, passwords={}, staticResponse}) {
+export function studioHandler({store, secureCookie=false, passwords={}, staticResponse, zernio=zernioClient()}) {
   const social=socialService();
   const trends=trendService();
   const auth=accountAuth({store,passwords,secureCookie,accountRevision:process.env.STUDIO_ACCOUNT_REVISION || '1'});
@@ -60,15 +60,18 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
       if (path.startsWith('/api/')) {
         if(req.headers['sec-fetch-site']==='cross-site' && req.method!=='GET')throw fail('Permintaan lintas situs ditolak.',403);
         if (req.method !== 'GET' && req.headers['x-content-studio'] !== '1') throw fail('Permintaan perubahan tidak valid.',403);
-        if(path==='/api/zernio/daily'&&req.method==='GET'){
-          const expected=Buffer.from('Bearer '+(process.env.CRON_SECRET||''));
-          const actual=Buffer.from(req.headers.authorization||'');
-          if(process.env.VERCEL_ENV!=='production'||!process.env.CRON_SECRET||actual.length!==expected.length||!timingSafeEqual(actual,expected))throw fail('Akses ditolak.',403);
+        if(path==='/api/zernio/daily' && req.method==='GET'){
+          if(process.env.VERCEL_ENV!=='production'||!acceptsCron(req.headers.authorization,process.env.CRON_SECRET))throw fail('Akses ditolak.',403);
           if(!zernioConfigured())return send(200,{configured:false});
-          const report=await syncReport(store());return send(200,{at:report.at,rows:report.rows.length});
+          const report=await syncReport(store());
+          return send(200,{at:report.at,rows:report.rows.length});
         }
         if (path==='/api/release' && req.method==='GET') {
           return send(200,{application:'Marketingku v1',environment:process.env.VERCEL_ENV || 'local',revision:process.env.VERCEL_GIT_COMMIT_SHA || null});
+        }
+        if(path==='/api/zernio/cron' && req.method==='GET'){
+          if(!acceptsCron(req.headers.authorization,process.env.CRON_SECRET))throw fail('Akses ditolak.',401);
+          return send(200,await syncZernio({store:store(),client:zernio}));
         }
         if (path==='/api/session' && req.method==='GET') return send(200,{profile:await auth.profile(req),demo:false});
         if(path==='/api/session' && req.method==='POST')return send(200,await auth.touch(req));
@@ -85,6 +88,41 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
         if(path==='/api/video/projects' && ['GET','POST'].includes(req.method)){
           const input=req.method==='POST'?await body(req):{action:'list'};
           return send(200,await production({input,store:store(),profile:auth.profileIn,req}));
+        }
+        if(path.startsWith('/api/zernio/')){
+          const head=db=>{
+            const actor=auth.profileIn(req,db);
+            if(actor?.role!=='head')throw fail('Akses khusus Head.',403);
+            return actor;
+          };
+          if(viewer.role!=='head')throw fail('Akses khusus Head.',403);
+          if(path==='/api/zernio/logs' && req.method==='GET'){
+            const db=await store().get();
+            head(db);
+            return send(200,zernioView(db));
+          }
+          if(path==='/api/zernio/sync' && req.method==='POST'){
+            return send(200,await syncZernio({store:store(),client:zernio,authorize:head,audit:(db,{checked,failed})=>{
+              logEvent(db,viewer,req,'Sinkronkan Zernio',{group:'zernio',title:checked+' terverifikasi, '+failed+' gagal diperiksa'});
+            }}));
+          }
+          if(path==='/api/zernio/link' && req.method==='POST'){
+            const input=await body(req);
+            const db=await store().get();
+            head(db);
+            const previous=db.content.find(row=>row.id===input?.contentId);
+            if(!previous)throw fail('Konten tidak ditemukan.',404);
+            const snapshot=await zernio.post(input.postId,new Date().toISOString());
+            return send(200,await store().change(current=>{
+              const actor=head(current);
+              const item=current.content.find(row=>row.id===input.contentId);
+              if(item && item.zernio?.revision!==previous.zernio?.revision)throw fail('Tautan baru saja berubah. Muat ulang Tracker Konten.',409);
+              const linked=linkZernio(current,input,snapshot);
+              logEvent(current,actor,req,'Tautkan unggahan Zernio',{group:'content',target:linked.id,title:linked.title});
+              return linked.zernio;
+            }));
+          }
+          throw fail('Metode atau rute Zernio tidak tersedia.',405);
         }
         if(path==='/api/promo' && ['GET','POST'].includes(req.method)){
           if(viewer.role!=='head')throw fail('Harga modal hanya tersedia untuk Head.',403);
@@ -129,7 +167,9 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
           const input=await body(req);
           const db=await store().get(), role=auth.profileIn(req,db);
           if(!role)throw fail('Sesi berakhir. Silakan masuk lagi.',401);
-          const answer=await answerShayla(input,workspaceState(db,role,false),{
+          const workspace=workspaceState(db,role,false);
+          const answer=await answerShayla(input,workspace,{
+            publicationReport:()=>zernioReport(workspace.content,zernioView(db)),
             searchPosts:async keyword=>{
               const provider=social.dashboard().tiktokSearch?'TikTok':'PeerTube';
               const result=await social.search({platform:provider,keyword,mode:'keyword',days:30});
@@ -211,7 +251,7 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
             const profile=auth.profileIn(req,db);
             if(!profile)throw fail('Sesi berakhir. Silakan masuk lagi.',401);
             logEvent(db,profile,req,'Akses ruang kerja');
-            return {...workspaceState(db,profile,false),expiresAt:auth.idleDeadline(req,db),...(profile.role==='head'?{chatProvider:process.env.OPENAI_API_KEY?'OpenAI':process.env.SHAYLA_BASE_URL?'Gateway tim':'Lokal'}:{})};
+            return {...workspaceState(db,profile,false),zernioState:zernioView(db).state,expiresAt:auth.idleDeadline(req,db),...(profile.role==='head'?{chatProvider:process.env.OPENAI_API_KEY?'OpenAI':process.env.SHAYLA_BASE_URL?'Gateway tim':'Lokal'}:{})};
           });
           return send(200,workspace);
         }

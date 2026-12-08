@@ -1,5 +1,7 @@
 data/
 .vercel/
 .env*
+!.env.example
+data-preview/
 node_modules/
 Metaverse-Koper-Content-Studio.html
