@@ -68,12 +68,13 @@ export async function production({input,store,profile,req}) {
   });
   const {actor,project:p,allowed}=access(await store.get());
   if(input.action==='list'){
+    const config=process.env;
     const integrations=actor.role==='head'?[
-      ['Penyimpanan S3',!!(process.env.VIDEO_S3_BUCKET&&process.env.VIDEO_S3_REGION)],
-      ['Zernio',hasZernio()],
-      ['Gemini',!!(process.env.GEMINI_API_KEY&&process.env.GEMINI_MODEL&&process.env.VIDEO_ANALYSIS_ENABLED==='true')],
-      ['Shotstack sandbox',!!(process.env.SHOTSTACK_API_KEY&&process.env.SHOTSTACK_ENV==='stage'&&process.env.VIDEO_RENDER_ENABLED==='true')]
-    ].map(([name,configured])=>({name,configured})):undefined;
+      ['Penyimpanan S3',config.VIDEO_S3_BUCKET&&config.VIDEO_S3_REGION?'configured':'missing'],
+      ['Zernio',hasZernio()?'configured':'missing'],
+      ['Gemini',config.VIDEO_ANALYSIS_ENABLED!=='true'?'disabled':config.GEMINI_API_KEY&&config.GEMINI_MODEL?'configured':'missing'],
+      ['Shotstack sandbox',config.VIDEO_RENDER_ENABLED!=='true'?'disabled':config.SHOTSTACK_API_KEY&&config.SHOTSTACK_ENV==='stage'?'configured':'missing']
+    ].map(([name,state])=>({name,state,configured:state==='configured'})):undefined;
     return {projects:allowed.map(view),head:actor.role==='head',integrations,zReady:hasZernio(),canPublish:liveEnabled()};
   }
   if(input.action==='create')return change(({actor,projects},db)=>{

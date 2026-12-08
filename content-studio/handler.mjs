@@ -200,8 +200,9 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
           if(role.role!=='head'){delete answer.model;if(['OpenAI','Gateway tim'].includes(answer.source))answer.source='Shayla';}
           return send(200,answer);
         }
-        if (path==='/api/social/status' && req.method==='GET') {
+        if (path==='/api/social/status' && ['GET','POST'].includes(req.method)) {
           if(viewer.role!=='head')throw fail('Akses khusus Head.',403);
+          if(req.method==='POST')return send(200,{status:await social.checkTikapi()});
           const c=social.dashboard();
           return send(200,{connections:[
             ['TikTok · pencarian',c.tiktokSearch,'TIKAPI_KEY'],['TikTok · akun brand',c.tiktokTracking,'TIKTOK_ACCESS_TOKEN'],

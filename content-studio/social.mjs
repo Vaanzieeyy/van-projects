@@ -33,11 +33,28 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
   const version=env.META_GRAPH_VERSION || 'v23.0';
   const igId=env.INSTAGRAM_BUSINESS_ID;
   const metaToken=env.META_ACCESS_TOKEN;
+  const tikapiKey=env.TIKAPI_KEY?.trim();
   const dashboard=()=>({
-    tiktokSearch:Boolean(env.TIKAPI_KEY),tiktokTracking:Boolean(env.TIKTOK_ACCESS_TOKEN),
+    tiktokSearch:Boolean(tikapiKey),tiktokTracking:Boolean(env.TIKTOK_ACCESS_TOKEN),
     threads:Boolean(env.THREADS_ACCESS_TOKEN),x:Boolean(env.X_BEARER_TOKEN),
     instagram:Boolean(metaToken && validId(igId))
   });
+  async function checkTikapi(){
+    if(!tikapiKey)return 'missing';
+    try{
+      const response=await request('https://api.tikapi.io/key/info',{
+        headers:{'X-API-KEY':tikapiKey,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(8000)
+      });
+      if(response.status===401 || response.status===403)return 'rejected';
+      if(response.status===429)return 'limited';
+      if(!response.ok)return 'unavailable';
+      const info=await response.json();
+      if(info?.status!=='success')return 'unavailable';
+      return info.has_expired===true || info.subscription_active===0 || info.subscription_active===false?'inactive':'accepted';
+    }catch{
+      return 'unavailable';
+    }
+  }
   async function remote(url,options={}) {
     let res;
     try { res=await request(url,{...options,redirect:'error',signal:AbortSignal.timeout(8000)}); }
@@ -181,15 +198,15 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
           if (!Array.isArray(records)) throw fail('Format hasil Instagram tidak dikenali.',502);
           return {next:paging?.next?paging.cursors?.after:null,items:records.map(v=>({album:album(v),title:text(v.caption)||'#'+tag,author:mode==='account'?keyword:'',video:v.media_type==='VIDEO'?imageUrl(v.media_url):'',image:imageUrl(v.media_type==='VIDEO'?v.thumbnail_url:v.media_url),url:link(v.permalink,['www.instagram.com','instagram.com']),date:Date.parse(v.timestamp),likes:count(v.like_count),comments:count(v.comments_count),views:null}))};
         }
-        if (!env.TIKAPI_KEY) throw fail('Hubungkan TIKAPI_KEY untuk mencari video TikTok di dalam Marketingku.',503);
-        const tikapi=(path,params)=>remote('https://api.tikapi.io/public/'+path+'?'+new URLSearchParams(params),{headers:{'X-API-KEY':env.TIKAPI_KEY}});
+        if (!tikapiKey) throw fail('Hubungkan TIKAPI_KEY untuk mencari video TikTok di dalam Marketingku.',503);
+        const tikapi=(path,params)=>remote('https://api.tikapi.io/public/'+path+'?'+new URLSearchParams(params),{headers:{'X-API-KEY':tikapiKey}});
         let data;
         if (mode==='account') {
           const secUid=await resolveIdentifier('tt:'+keyword.toLowerCase(),async()=>(await tikapi('check',{username:keyword})).userInfo?.user?.secUid);
           if (!secUid) throw fail('Profil TikTok tidak tersedia.',404);
           data=await tikapi('posts',{secUid,count:'30',...(cursor?{cursor}:{})});
         } else {
-          data=await tikapi('search/videos',{query:keyword,...(cursor?{cursor,offset:cursor}:{})});
+          data=await tikapi('search/videos',{query:keyword,...(cursor?{nextCursor:cursor}:{})});
         }
         const records=data.itemList ?? data.item_list ?? data.data?.itemList ?? data.data;
         if (!Array.isArray(records)) throw fail('Format hasil TikAPI tidak dikenali.',502);
@@ -246,7 +263,7 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
     }));
     return {views:counters[0],shares:counters[1],saves:counters[2],likes:count(v.like_count),comments:count(v.comments_count),url:link(v.permalink,['www.instagram.com','instagram.com'])};
   }
-  return {dashboard,search,uploads,snapshot};
+  return {dashboard,checkTikapi,search,uploads,snapshot};
 }
 
 export function recordSnapshot(item,mediaId,values,started,expectedBinding) {

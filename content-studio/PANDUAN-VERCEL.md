@@ -35,6 +35,8 @@ Aktifkan layanan yang diperlukan. Simpan nilai rahasia langsung di Project Setti
 
 Marketingku membaca token dari server. Pembaruan token lewat OAuth belum dijadwalkan oleh aplikasi. Simpan refresh token dan client secret di pengelola rahasia Anda. Saat mengganti nilai di Vercel, lakukan redeploy.
 
+Akun Head dapat membuka **Riset → Koneksi platform → Periksa key TikAPI**. Pemeriksaan memberi tahu apakah TikAPI menerima key, langganan tidak aktif, atau kuota sedang terbatas. Setelah key diterima, jalankan pencarian TikTok untuk memeriksa akses ke hasil video. Metrik akun brand memakai izin TikTok resmi dan variabel `TIKTOK_ACCESS_TOKEN` tersendiri.
+
 ## Deployment otomatis
 
 1. Buka proyek Vercel **marketingkuv1**. Pada Settings → Git, periksa repositori **Vaanzieeyy/van-projects**. Di Settings → Environments → Production, pastikan branch produksi **video-download**.

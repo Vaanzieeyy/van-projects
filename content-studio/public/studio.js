@@ -774,9 +774,25 @@ async function readPlatformConfig() {
 }
 function configHelp() {
   if(db?.profile.role!=='head')return '';
-  const list=(platformConfig?.connections??[]).map(([name,ready,keys])=>`<li><strong>${esc(name)}</strong> · ${ready?'Kredensial tersedia':'Perlu konfigurasi'}<br><code>${esc(keys)}</code></li>`).join('');
+  const list=(platformConfig?.connections??[]).map(([name,ready,keys])=>`<li><strong>${esc(name)}</strong> · ${ready?'Kredensial terpasang, belum diuji':'Opsional · belum terpasang'}<br><code>${esc(keys)}</code>
+    ${keys==='TIKAPI_KEY'&&ready?'<br><button class="button" type="button" data-check-tikapi>Periksa key TikAPI</button> <output aria-live="polite"></output>':''}</li>`).join('');
   return `<details class="connection-help"><summary>Koneksi platform</summary>${list?'<ul>'+list+'</ul>':'<p>Status koneksi belum tersedia.</p>'}</details>`;
-
+}
+async function checkTikapi(button){
+  const output=button.parentElement.querySelector('output');
+  button.disabled=true;
+  output.textContent='Memeriksa key…';
+  try{
+    const {status}=await api('/api/social/status','POST',{});
+    output.textContent=({
+      missing:'Key belum terpasang di environment ini.',
+      rejected:'TikAPI menolak key. Periksa key dan izin di dashboard TikAPI.',
+      inactive:'Key kedaluwarsa atau langganan TikAPI tidak aktif.',
+      limited:'Kuota TikAPI tercapai. Coba setelah kuota tersedia.',
+      accepted:'TikAPI menerima key. Jalankan pencarian TikTok untuk menguji akses pencarian.'
+    })[status]||'TikAPI belum dapat memeriksa key. Coba lagi nanti.';
+  }catch(error){output.textContent=error.message;}
+  finally{button.disabled=false;}
 }
 function nativeSearch() {
   const s=socialView;
@@ -1416,6 +1432,7 @@ app.addEventListener('click',e=>{
   if(target.hasAttribute('data-tracker-refresh')){reloadTracker(true);return;}
   if(target.hasAttribute('data-activity-refresh')){loadActivity();return;}
   if(target.hasAttribute('data-zernio-sync')){loadZernioActivity(target);return;}
+  if(target.hasAttribute('data-check-tikapi')){checkTikapi(target);return;}
   if(target.dataset.feedPlatform){feed.platform=target.dataset.feedPlatform;resetFeed();render();return;}
 
 

@@ -19,6 +19,41 @@ test('keyword, periode dan kecepatan TikTok memakai hasil provider dan cache',as
   assert.equal((await service.search({...q,days:0.25})).rows.length,1);
   assert.equal(calls,1);
 });
+test('TikAPI video search sends nextCursor for subsequent pages',async()=>{
+  const service=socialService({env:{TIKAPI_KEY:' fixture-key '},now:current,request:async(url,options)=>{
+    const u=new URL(url);
+    assert.equal(u.pathname,'/public/search/videos');
+    assert.equal(options.headers['X-API-KEY'],'fixture-key');
+    if(!u.searchParams.has('nextCursor'))return Response.json({data:[{aweme_info:make('12345678',1,100)}],nextCursor:'page+2='});
+    assert.equal(u.searchParams.get('nextCursor'),'page+2=');
+    assert.equal(u.searchParams.has('offset'),false);
+    return Response.json({data:[{aweme_info:make('12345679',2,500)}],hasMore:false});
+  }});
+  const query={platform:'TikTok',keyword:'koper',days:1};
+  const first=await service.search(query);
+  assert.equal(first.nextCursor,'page+2=');
+  const second=await service.search({...query,cursor:first.nextCursor});
+  assert.match(second.rows[0].url,/12345679$/);
+  assert.equal(second.nextCursor,null);
+});
+test('TikAPI key check returns only a classified status',async()=>{
+  const responses=[
+    [Response.json({status:'success',has_expired:false,subscription_active:1,accounts:[{account_key:'private'}]}),'accepted'],
+    [Response.json({status:'success',has_expired:true}),'inactive'],
+    [new Response(null,{status:401}),'rejected'],
+    [new Response(null,{status:429}),'limited'],
+    [new Response(null,{status:503}),'unavailable']
+  ];
+  const service=socialService({env:{TIKAPI_KEY:'fixture-key'},request:async(url,options)=>{
+    assert.equal(url,'https://api.tikapi.io/key/info');
+    assert.equal(options.headers['X-API-KEY'],'fixture-key');
+    assert.equal(options.redirect,'error');
+    return responses.shift()[0];
+  }});
+  for(const status of ['accepted','inactive','rejected','limited','unavailable'])assert.equal(await service.checkTikapi(),status);
+  const missing=socialService({env:{TIKAPI_KEY:' '},request:()=>assert.fail('unexpected provider request')});
+  assert.equal(await missing.checkTikapi(),'missing');
+});
 test('akun Instagram dan hashtag menggunakan jalur terpisah',async()=>{
   const calls=[];
   const service=socialService({env:{INSTAGRAM_BUSINESS_ID:'12345',META_ACCESS_TOKEN:'test'},now:current,request:async(url,opts)=>{

@@ -66,5 +66,11 @@ test('diagnostik koneksi hanya tersedia untuk Head melalui server',async()=>{
     await handler(req,res);
     assert.equal(res.status,username==='vanza'?200:403);
     assert.equal(JSON.stringify(res.body).includes('TIKAPI_KEY'),username==='vanza');
+    if(username==='reva'){
+      req.method='POST';
+      req.headers['x-content-studio']='1';
+      await handler(req,res);
+      assert.equal(res.status,403);
+    }
   }
 });

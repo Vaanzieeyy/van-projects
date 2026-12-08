@@ -116,7 +116,12 @@ async function load(selected){
   }else if(head&&!zReady)el('z-info').textContent='Hubungkan profil Zernio untuk membaca performa postingan.';
   el('z-refresh').disabled=!zReady;
   el('connections').hidden=!head;
-  el('providers').replaceChildren(...(data.integrations||[]).map(i=>{const li=document.createElement('li');li.textContent=i.name+' · '+(i.configured?'Konfigurasi terisi, koneksi belum diuji':'Menunggu konfigurasi');return li;}));
+  const providerLabels={configured:'Konfigurasi terpasang, koneksi belum diuji',missing:'Koneksi belum dipasang',disabled:'Fitur dinonaktifkan di environment ini'};
+  el('providers').replaceChildren(...(data.integrations||[]).map(i=>{
+    const row=document.createElement('li');
+    row.textContent=i.name+' · '+providerLabels[i.state??(i.configured?'configured':'missing')];
+    return row;
+  }));
   el('projects').replaceChildren(...projects.map(p=>new Option(p.title,p.id)));
   if(selected&&projects.some(p=>p.id===selected))el('projects').value=selected;
   render();el('workspace').hidden=false;
