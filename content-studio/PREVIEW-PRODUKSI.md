@@ -1,5 +1,5 @@
 # Ruang produksi video
-Masuk dengan akun preview, kemudian buka **Tools Marketing → Studio video → Buka ruang produksi video**. Ruang produksi juga tersedia di `/produksi.html`.
+Masuk dengan akun Preview dan buka **Tools Marketing → Studio video**. Menu ini memuat formulir proyek dan editor dasar dalam tab yang sama. Tautan lama `/produksi.html` tetap dapat dibuka.
 
 1. Reva membuat proyek dan memilih tugas atau konten kalender. Masukkan target 15 atau 30 detik. Konfirmasi izin pemrosesan footage sebelum mengunggah.
 2. Unggah satu referensi dan minimal tiga footage MP4. Batas preview 3 MiB dan tiga menit per file, 12 MiB per analisis. Analisis mengirim video ke Gemini. Periksa hasil potongan atau daftar pengambilan gambar susulan.

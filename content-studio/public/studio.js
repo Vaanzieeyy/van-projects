@@ -224,7 +224,7 @@ setInterval(tickClock,1000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tickClock(true);});
 function marketingDesk(){
   const tools=[
-    ['video','Studio video','Potong video produk mengikuti ritme referensi.','video'],
+    ['video','Studio video','Edit video, kelola proyek, dan siapkan materi untuk review.','video'],
     ['vloggers','Database vlogger travel','Kelola kreator, kontak, dan tindak lanjut outreach.','tasks'],
     ['engagement','Evaluasi interaksi','Hitung persentase interaksi terhadap tayangan.','bars'],
     ['utm','Tautan kampanye','Tandai sumber kunjungan dengan parameter UTM.','link'],
@@ -242,10 +242,11 @@ function marketingDesk(){
   }
   if(selected[0]==='engagement')return header+'<form class="panel desk-tool" id="engagement-form"><label class="form-field">Tayangan<input name="views" type="number" min="1" required></label><label class="form-field">Total interaksi<input name="actions" type="number" min="0" required></label><button class="button">Hitung</button><output></output></form>';
   if(selected[0]==='utm')return header+utmBuilder(true);
-  if(selected[0]==='video')return header+`<section class="panel desk-tool"><a class="button primary" href="/produksi.html">Buka ruang produksi video</a><h2>Editor dasar</h2><p>Susun highlight dari video mentah. Tambahkan referensi untuk mengikuti ritme potongan dan rasio layarnya. Gambar dipotong dari tengah dan audio berasal dari video mentah.</p>
+  if(selected[0]==='video')return header+`<details class="panel desk-tool studio-editor"><summary>Editor dasar</summary><p>Susun highlight dari video mentah. Tambahkan referensi untuk mengikuti ritme potongan dan rasio layarnya. Gambar dipotong dari tengah dan audio berasal dari video mentah.</p>
   <form id="highlight-form"><label class="form-field">Video mentah<input name="clip" type="file" accept="video/*" required></label><label class="form-field">Referensi (opsional)<input name="reference" type="file" accept="video/*"></label><label class="form-field">Durasi maksimal<select name="duration"><option value="15">15 detik</option><option value="30">30 detik</option></select></label>
   <button class="button primary">Buat highlight</button><button type="button" class="button" data-cancel-video hidden>Batalkan</button></form>
-  <p id="video-progress" role="status"></p><div id="video-output"></div></section>
+  <p id="video-progress" role="status"></p><div id="video-output"></div></details>
+  ${db.demo?'':'<div id="video-production-mount"><p class="empty" role="status">Memuat ruang produksi…</p></div>'}
   `;
   return header+`<section class="panel desk-tool"><p>Gunakan angka dari periode dan kampanye yang sama.</p><form id="ads-calc">
   ${[['spend','Biaya iklan (Rp)'],['revenue','Omzet dari iklan (Rp)'],['orders','Pesanan dari iklan']].map(([k,l])=>`<label class="form-field">${l}<input type="number" min="${k==='spend'?1:0}" step="1" required name="${k}"></label>`).join('')}
@@ -1150,8 +1151,36 @@ async function uploadPhoto(file){
   }catch(error){notify(error.message || 'Foto gagal dibaca.');}
 }
 
+let stopProduction;
+function clearProduction(){
+  stopProduction?.();
+  stopProduction=undefined;
+}
+async function loadProduction(slot,workspace){
+  try{
+    const [response,{mountProduction}]=await Promise.all([fetch('/produksi.html'),import('/produksi.js')]);
+    if(!response.ok)throw new Error('Ruang produksi tidak dapat dimuat.');
+    const template=new DOMParser().parseFromString(await response.text(),'text/html').querySelector('.production');
+    if(!template)throw new Error('Tampilan ruang produksi tidak tersedia.');
+    if(!slot.isConnected)return;
+    const panel=document.importNode(template,true);
+    slot.replaceChildren(panel);
+    stopProduction=mountProduction(panel,{workspace,request:api,onUnauthorized:showLogin});
+  }catch{
+    if(!slot.isConnected)return;
+    const status=document.createElement('p');
+    status.className='empty';
+    status.setAttribute('role','status');
+    status.textContent='Ruang produksi gagal dimuat. Muat ulang halaman untuk mencoba lagi.';
+    slot.replaceChildren(status);
+  }
+}
 function render() {
-  clearVideoTool();
+  const keepStudio=Boolean(db && render.lastUser===db.profile.id && location.hash==='#tools/video' && app.querySelector('#highlight-form'));
+  if(!keepStudio){
+    clearVideoTool();
+    clearProduction();
+  }
   const name=page();
   if(db?.profile) {
     const {profile,demo}=db;
@@ -1173,7 +1202,11 @@ function render() {
   }).join('')).join('');
   const navSheet=document.querySelector('#nav-sheet nav');
   navSheet.innerHTML=document.querySelector('#nav').innerHTML;
-  app.innerHTML=db ? ({dashboard,tools:marketingDesk,pengingat:reminderPage,profil:profilePage,tracker:trackerPage,aktivitas:activityPage,feed:feedPage,riset:research,kalender:calendar,tugas:tasks,performa:performance,vip,strategi:marketing}[name])() : '<p class="empty">Data tidak dapat dimuat. Muat ulang halaman untuk mencoba lagi.</p>';
+  if(!keepStudio)app.innerHTML=db ? ({dashboard,tools:marketingDesk,pengingat:reminderPage,profil:profilePage,tracker:trackerPage,aktivitas:activityPage,feed:feedPage,riset:research,kalender:calendar,tugas:tasks,performa:performance,vip,strategi:marketing}[name])() : '<p class="empty">Data tidak dapat dimuat. Muat ulang halaman untuk mencoba lagi.</p>';
+  if(!keepStudio){
+    const production=app.querySelector('#video-production-mount');
+    if(production)loadProduction(production,db);
+  }
   document.querySelector('#chat-launch').hidden=!db;
   if(db && location.hash==='#shayla'){history.replaceState(null,'','#dashboard');openBubble();}
   if(render.previousPage!==location.hash && !matchMedia('(prefers-reduced-motion: reduce)').matches){
@@ -1357,6 +1390,7 @@ function showLogin() {
   document.querySelector('#chat-launch').hidden=true;
   clearChat();
   clearVideoTool();
+  clearProduction();
   platformConfig=undefined;searchCache.clear();pendingSearches.clear();clearTimeout(typingTimer);
   resetFeed();
   resetSocial();
