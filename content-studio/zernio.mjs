@@ -1,3 +1,4 @@
+import {readWithBackoff} from './provider-read.mjs';
 import {randomUUID} from 'node:crypto';
 
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
@@ -17,7 +18,8 @@ export function client(env=process.env,request=fetch){
     if(!env.ZERNIO_API_KEY)fail('Koneksi Zernio belum diatur untuk profil brand.',503);
     const url=new URL('https://zernio.com/api/v1/'+path);
     url.search=new URLSearchParams(params);
-    const r=await request(url,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+env.ZERNIO_API_KEY,'Content-Type':'application/json',...extra},body:body?JSON.stringify(body):undefined,redirect:'error',signal:AbortSignal.timeout(10000)});
+    const options={method:body?'POST':'GET',headers:{Authorization:'Bearer '+env.ZERNIO_API_KEY,'Content-Type':'application/json',...extra},body:body?JSON.stringify(body):undefined,redirect:'error',signal:AbortSignal.timeout(10000)};
+    const r=body?await request(url,options):await readWithBackoff(request,url,options);
     if(!r.ok)fail(({401:'Kunci Zernio ditolak.',403:'Akses atau paket Zernio belum mengizinkan permintaan ini.',429:'Kuota Zernio sedang penuh. Coba lagi nanti.'})[r.status]||'Zernio menolak permintaan. Periksa akun dan konfigurasi posting.',r.status===429?429:502);
     return r.json();
   }

@@ -29,3 +29,19 @@ test('unsigned or altered callback is rejected, repeat reconciles once against p
  await assert.rejects(reconcileNotification({...args,raw:Buffer.concat([raw,Buffer.from(' ')])}),{status:401});
  await reconcileNotification(args);await reconcileNotification(args);assert.equal(calls,1);assert.equal(db.videoProjects[0].publication.status,'partial');
 });
+test('Shayla video tools enforce scoped projects and Head reports',async()=>{
+ const {useVideoTool}=await import('../shayla-video-tools.mjs');
+ const workspace={profile:{role:'digital-marketing'},videoWorkflow:[]};
+ assert.throws(()=>useVideoTool('summarizeZernioFailures',{},workspace),{status:403});
+ assert.throws(()=>useVideoTool('draftBrief',{projectId:'private'},workspace),{status:404});
+ assert.throws(()=>useVideoTool('getContentStatus',{instruction:'approve'},workspace),{status:403});
+ assert.match(useVideoTool('getContentStatus',{},workspace),/Belum ada/);
+});
+test('provider GET retries bounded short cooldowns and defers long Retry-After',async()=>{
+ const {readWithBackoff}=await import('../provider-read.mjs');
+ let calls=0;const waits=[];
+ const ok=await readWithBackoff(async()=>++calls===1?new Response(null,{status:429,headers:{'Retry-After':'1'}}):new Response(),new URL('https://example.invalid'),{},async ms=>waits.push(ms));
+ assert.equal(ok.status,200);assert.deepEqual(waits,[1000]);
+ const blocked=await readWithBackoff(async()=>new Response(null,{status:429,headers:{'Retry-After':'120'}}),'',{},async()=>assert.fail());
+ assert.equal(blocked.status,429);
+});

@@ -243,7 +243,7 @@ export async function production({input,store,profile,req,localMedia}) {
     const result=JSON.parse((await r.json()).candidates[0].content.parts.map(p=>p.text||'').join(''));
     const missing=Array.isArray(result.missing)?result.missing.map(v=>str(v,300)).filter(Boolean).slice(0,12):[];
     const cuts=missing.length?[]:validateCuts(result.cuts,clips,p.target);
-    return change(({project})=>{project.analysis={cuts,missing,at:new Date().toISOString()};return project.analysis;});
+    return change(({project})=>{project.analysis={schemaVersion:1,brandVersion:p.brandVersion||brand.version,promptVersion:'gemini-cut-1',model,inputHashes:clips.map(a=>a.sha256),cuts,missing,at:new Date().toISOString()};return project.analysis;});
   }
   if(input.action==='render'||input.action==='poll'){
     const key=process.env.SHOTSTACK_API_KEY;

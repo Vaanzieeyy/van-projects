@@ -31,6 +31,7 @@ export function workspaceState(db, profile, demo) {
   const own = item => item.owner === profile.name;
   return {
     profile:{...profile,...db.userProfiles?.[profile.id]},demo,
+    ...(profile.role==='head'?{maintenance:(db.maintenanceReports||[]).slice(-7).reverse().map(({at,day,projects,queued,ready,findings})=>({at,day,projects,queued,ready,findings}))}:{}),
     videoWorkflow:(db.videoProjects||[]).filter(p=>profile.role==='head'||p.owner===profile.id).map(workflow),
     nameRequests:profile.canAssign?Object.entries(db.userProfiles??{}).filter(([,p])=>p.pending).map(([user,p])=>({user,...p.pending})):[],
     competitors:db.competitors ?? starterCompetitors,

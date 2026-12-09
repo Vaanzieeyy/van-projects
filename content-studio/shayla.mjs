@@ -1,3 +1,4 @@
+import {videoTools,useVideoTool} from './shayla-video-tools.mjs';
 import {brand} from './video-workflow.mjs';
 import {performanceReport} from './shayla-performance.mjs';
 import {searchWeb} from './shayla-web.mjs';
@@ -44,7 +45,8 @@ export async function answerShayla(payload,workspace,{env=process.env,request=fe
   const researchTool={type:'function',function:{name:'analisis_konten',description:'Riset dari catatan tim dan laporan konten akun aktif untuk rekomendasi, evaluasi, dan ide. Termasuk jumlah data dan sampel aktual. Jangan menyatakan tren live.',parameters:{type:'object',properties:{keyword:{type:'string',description:'Kosong untuk semua topik'}},required:['keyword'],additionalProperties:false}}};
   const searchTool={type:'function',function:{name:'riset_unggahan',description:'Cari unggahan publik terkait koper untuk riset referensi konten. Gunakan untuk permintaan pencarian referensi aktual. Sertakan tautan sumber dan jelaskan bila tidak ada hasil.',parameters:{type:'object',properties:{keyword:{type:'string'}},required:['keyword'],additionalProperties:false}}};
   const reportTool={type:'function',function:{name:'bandingkan_performa',description:'Bandingkan performa konten, kanal, pesanan dan ROAS dari laporan internal dengan periode sebelumnya yang sama panjang. Gunakan untuk pertanyaan evaluasi yang memerlukan angka aktual.',parameters:{type:'object',properties:{days:{type:'integer',minimum:1,maximum:366},channel:{type:'string',description:'Nama kanal, kosong untuk semua kanal'},end:{type:'string',description:'Tanggal akhir YYYY-MM-DD jika diberikan, default hari ini WIB'}},required:['days'],additionalProperties:false}}};
-  const tools=[reportTool,campaignTool,researchTool,...(searchPosts?[searchTool]:[]),...(act?taskTools(workspace.profile):[])];
+  const scopedVideoTools=videoTools(workspace);
+  const tools=[...scopedVideoTools,reportTool,campaignTool,researchTool,...(searchPosts?[searchTool]:[]),...(act?taskTools(workspace.profile):[])];
   const dateWib=new Date(now.getTime()+7*3600000).toISOString().slice(0,10);
   const messages=[{role:'system',content:PROMPT+' Tanggal hari ini di Jakarta '+dateWib+'. Akun aktif '+(workspace.profile?.name||'tim')+'.'},...turns.map(({role,content})=>({role,content}))];
   const signal=AbortSignal.timeout(25000);
@@ -74,6 +76,7 @@ export async function answerShayla(payload,workspace,{env=process.env,request=fe
     if(useOpenAI && reply?.tool_calls?.length){
       const call=reply.tool_calls[0];
       if(reply.tool_calls.length!==1 || !tools.some(t=>t.function.name===call.function?.name) || !call.id)throw Error();
+      if(scopedVideoTools.some(t=>t.function.name===call.function.name))return {source:'Ruang kerja',text:useVideoTool(call.function.name,JSON.parse(call.function.arguments),workspace,publicationReport)};
       if(call.function.name==='bandingkan_performa')return {source:'Ruang kerja',text:performanceReport(workspace.content,JSON.parse(call.function.arguments),now)};
       if(call.function.name==='cari_tugas'){
         const {keyword}=JSON.parse(call.function.arguments);

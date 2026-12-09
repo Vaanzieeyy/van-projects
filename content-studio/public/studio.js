@@ -231,7 +231,7 @@ function marketingDesk(){
     ['iklan','Kalkulator hasil iklan','Hitung ROAS dan biaya per pesanan.','bars']
   ];
   const headTools=assignable()?[['margin','Margin promo','Hitung laba per varian dan simpan harga per bulan.','bars'],['sales','Ringkasan hasil kampanye','Tinjau omzet dan biaya dari laporan konten dengan data lengkap.','bars']]:[];
-  const selected=[...tools,...headTools].find(([slug])=>'#tools/'+slug===location.hash);
+  const selected=[...tools,...headTools].find(([slug])=>'#tools/'+slug===location.hash.split('?')[0]);
   const menu=tools=>`<nav class="panel tool-list" aria-label="Daftar alat">${tools.map(([slug,title,description,glyph])=>
       `<a href="#tools/${slug}">${icon(glyph)}<span><strong>${title}</strong><small>${description}</small></span>${icon('right')}</a>`).join('')}</nav>`;
   if(!selected)return heading('Tools marketing','Pilih alat untuk pekerjaan Anda.')+menu(tools)+(headTools.length?'<h2>Head of Sales Marketing</h2>'+menu(headTools):'');
@@ -242,10 +242,11 @@ function marketingDesk(){
   }
   if(selected[0]==='engagement')return header+'<form class="panel desk-tool" id="engagement-form"><label class="form-field">Tayangan<input name="views" type="number" min="1" required></label><label class="form-field">Total interaksi<input name="actions" type="number" min="0" required></label><button class="button">Hitung</button><output></output></form>';
   if(selected[0]==='utm')return header+utmBuilder(true);
-  if(selected[0]==='video')return header+`<section class="panel desk-tool"><a class="button primary" href="/produksi.html">Buka ruang produksi video</a><h2>Editor dasar</h2><p>Susun highlight dari video mentah. Tambahkan referensi untuk mengikuti ritme potongan dan rasio layarnya. Gambar dipotong dari tengah dan audio berasal dari video mentah.</p>
+  if(selected[0]==='video')return header+`<section class="panel desk-tool"><h2>Editor dasar</h2><p>Susun highlight dari video mentah. Tambahkan referensi untuk mengikuti ritme potongan dan rasio layarnya. Gambar dipotong dari tengah dan audio berasal dari video mentah.</p>
   <form id="highlight-form"><label class="form-field">Video mentah<input name="clip" type="file" accept="video/*" required></label><label class="form-field">Referensi (opsional)<input name="reference" type="file" accept="video/*"></label><label class="form-field">Durasi maksimal<select name="duration"><option value="15">15 detik</option><option value="30">30 detik</option></select></label>
   <button class="button primary">Buat highlight</button><button type="button" class="button" data-cancel-video hidden>Batalkan</button></form>
   <p id="video-progress" role="status"></p><div id="video-output"></div></section>
+  ${db.demo?'':'<production-studio>Memuat proyek video…</production-studio>'}
   `;
   return header+`<section class="panel desk-tool"><p>Gunakan angka dari periode dan kampanye yang sama.</p><form id="ads-calc">
   ${[['spend','Biaya iklan (Rp)'],['revenue','Omzet dari iklan (Rp)'],['orders','Pesanan dari iklan']].map(([k,l])=>`<label class="form-field">${l}<input type="number" min="${k==='spend'?1:0}" step="1" required name="${k}"></label>`).join('')}
@@ -407,11 +408,18 @@ async function askShayla(message,web=false){
 }
 function clearChat(){shaylaEpoch++;shaylaBusy=false;shaylaTurns=[];updateChat();}
 
+function dailyReportPanel(){
+  if(!assignable()||db.demo)return '';
+  const rows=db.maintenance||[];
+  return '<details class="panel desk-tool"><summary>Laporan operasional · 09.00 WIB</summary>'+
+    (rows.length?rows.map(r=>'<article><h3>'+esc(r.day)+'</h3><p>'+r.projects+' proyek · '+r.queued+' dalam antrean · '+r.ready+' menunggu ACC</p><p>'+
+      (r.findings.length?r.findings.map(f=>esc(f.label)+' ('+f.count+')').join(' · '):'Tidak ada kendala tercatat pada antrean dan publikasi.')+'</p></article>').join(''):'<p>Belum ada laporan tersimpan. Laporan pertama muncul setelah pemeriksaan terjadwal berjalan di production.</p>')+'</details>';
+}
 function dashboard() {
   const upcoming = sorted(db.content,'date').filter(i=>i.status!=='Tayang');
   const deadlines = sorted(db.tasks,'due').filter(i=>i.status!=='Selesai');
   const analytics = projectStats();
-  return heading('Dashboard Konten','Ruang kerja tim marketing Metaverse Koper.',editable()?button('Konten baru','content'):`<a class="button primary" href="#vip">${icon('spark')} Laporan VIP</a>`) +
+  return heading('Dashboard Konten','Ruang kerja tim marketing Metaverse Koper.',editable()?button('Konten baru','content'):`<a class="button primary" href="#vip">${icon('spark')} Laporan VIP</a>`) + dailyReportPanel() +
     `<section class="workspace-banner" aria-labelledby="banner-title"><div class="banner-copy"><small>Metaverse Koper</small><h2 id="banner-title">Ruang kerja marketing</h2><p>Marketingku menyatukan riset, jadwal konten, penugasan, dan laporan kampanye. Tim bisa melihat siapa yang mengerjakan setiap brief, kapan konten harus tayang, dan bagaimana hasilnya setelah terbit.</p><a class="button" href="#tracker">Buka tracker konten ${icon('right')}</a></div><div class="collection-photo" role="img" aria-label="Empat koper Metaverse berwarna navy, hitam, abu-abu, dan merah muda"></div></section>
      <nav class="workflow-links" aria-label="Alur kerja marketing">${[['feed','Riset kompetitor'],['kalender','Jadwal konten'],['tugas','Penugasan'],['tools','Tools marketing'],['tracker','Progres konten'],['performa','Evaluasi hasil'],['pengingat','Pengingat']].map(([route,label])=>`<a href="#${route}">${icon(pages[route].icon)}<span>${label}</span></a>`).join('')}</nav>
      ${recommendationPanel()}<section class="stats" aria-label="Ringkasan">
@@ -1025,7 +1033,7 @@ async function reloadTracker(manual=false){
 setInterval(reloadTracker,60000);
 function trackerPage(){
   return heading('Tracker konten','Telusuri satu konten dari brief, tugas produksi, dan jadwal tayang hingga hasilnya.',db.demo?'':'<button type="button" class="button" data-tracker-refresh>Perbarui data</button>')+
-    ((db.videoWorkflow||[]).length?('<section class="panel"><h2>Produksi video</h2>'+db.videoWorkflow.map(v=>'<p><a href="/produksi.html?project='+encodeURIComponent(v.id)+'">'+esc(v.title)+'</a> · '+esc(v.status)+' · '+v.count+' versi'+(v.schedule?' · '+esc(new Date(v.schedule).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}))+' WIB':'')+(v.channels||[]).map(c=>' · '+esc(c.platform)+' '+esc(c.status)).join('')+'</p>').join('')+'</section>'):'')+
+    ((db.videoWorkflow||[]).length?('<section class="panel"><h2>Produksi video</h2>'+db.videoWorkflow.map(v=>'<p><a href="#tools/video?project='+encodeURIComponent(v.id)+'">'+esc(v.title)+'</a> · '+esc(v.status)+' · '+v.count+' versi'+(v.schedule?' · '+esc(new Date(v.schedule).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}))+' WIB':'')+(v.channels||[]).map(c=>' · '+esc(c.platform)+' '+esc(c.status)).join('')+'</p>').join('')+'</section>'):'')+
     (assignable()&&db.zernioState==='ready'? `<details class="panel zernio-link-panel">
       <summary>Tautkan unggahan Zernio</summary>
       <form id="zernio-link" class="toolbar zernio-toolbar">
@@ -1175,6 +1183,10 @@ function render() {
   const navSheet=document.querySelector('#nav-sheet nav');
   navSheet.innerHTML=document.querySelector('#nav').innerHTML;
   app.innerHTML=db ? ({dashboard,tools:marketingDesk,pengingat:reminderPage,profil:profilePage,tracker:trackerPage,aktivitas:activityPage,feed:feedPage,riset:research,kalender:calendar,tugas:tasks,performa:performance,vip,strategi:marketing}[name])() : '<p class="empty">Data tidak dapat dimuat. Muat ulang halaman untuk mencoba lagi.</p>';
+  const studio=app.querySelector('production-studio');
+  if(studio&&!customElements.get('production-studio')){
+    import('/produksi.js').catch(()=>{studio.textContent='Proyek video gagal dimuat. Muat ulang halaman untuk mencoba kembali.';});
+  }
   document.querySelector('#chat-launch').hidden=!db;
   if(db && location.hash==='#shayla'){history.replaceState(null,'','#dashboard');openBubble();}
   if(render.previousPage!==location.hash && !matchMedia('(prefers-reduced-motion: reduce)').matches){

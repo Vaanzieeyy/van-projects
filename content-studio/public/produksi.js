@@ -1,4 +1,16 @@
-const el=id=>document.getElementById(id);
+import {panel} from './production-panel.js';
+class ProductionStudio extends HTMLElement {
+  connectedCallback(){
+    const root=this.shadowRoot||this.attachShadow({mode:'open'});
+    root.innerHTML=panel;
+    const timers=[];
+    const repeat=(fn,ms)=>timers.push(setInterval(fn,ms));
+    this.cleanup=mount(this,root,repeat,timers);
+  }
+  disconnectedCallback(){this.cleanup?.();}
+}
+function mount(host,root,repeat,timers){
+const el=id=>root.getElementById(id);
 const sessionHeaders={'x-marketing-tab':localStorage.getItem('marketingku.browser')||''};
 let queueEnabled=false,localWorker=false,localUrl=null;
 let projects=[],current,head=false,busy=false,zReady=false,live=false;
@@ -49,7 +61,7 @@ async function refreshLogs(more=false){
 }
 el('z-log-refresh').onclick=()=>refreshLogs();
 el('z-log-more').onclick=()=>refreshLogs(true);
-setInterval(()=>{if(Date.now()-logAttempt>=300000&&el('z-log-list').children.length<=50)refreshLogs();},60000);
+repeat(()=>{if(Date.now()-logAttempt>=300000&&el('z-log-list').children.length<=50)refreshLogs();},60000);
 async function refreshReport(){
   if(!head||!zReady||reading||document.hidden)return;
   reading=true;
@@ -69,11 +81,12 @@ async function refreshReport(){
   }catch(e){el('z-info').textContent=e.message;}finally{reading=false;}
 }
 el('z-refresh').onclick=refreshReport;
-setInterval(()=>{if(Date.now()-readAt>=300000)refreshReport();},60000);
+repeat(()=>{if(Date.now()-readAt>=300000)refreshReport();},60000);
 async function api(input){
   const r=await fetch('/api/video/projects',input?{method:'POST',headers:{...sessionHeaders,'Content-Type':'application/json','x-content-studio':'1'},body:JSON.stringify(input)}:{headers:sessionHeaders});
   const result=await r.json();
-  if(r.status===401){location.replace('/');throw Error('Masuk untuk membuka proyek.');}
+  if(r.status===401){host.isConnected&&location.reload();throw Error('Masuk untuk membuka proyek.');}
+  if(!host.isConnected)throw Error('Studio sudah ditutup.');
   if(!r.ok)throw Error(result.error||'Permintaan gagal. Coba lagi.');
   return result;
 }
@@ -88,8 +101,8 @@ function render(){
   const state=current.job?.state;
   const labels={queued:'Dalam antrean',running:'Sedang mengedit',done:'Selesai',failed:'Gagal',cancelled:'Dibatalkan'};
   el('job-state').textContent=[labels[state],current.job?.error].filter(Boolean).join(' · ');
-  document.querySelector('[data-act="cancel"]').disabled=!['running','queued'].includes(state);
-  document.querySelector('[data-act="queue"]').disabled=['running','queued'].includes(state);
+  root.querySelector('[data-act="cancel"]').disabled=!['running','queued'].includes(state);
+  root.querySelector('[data-act="queue"]').disabled=['running','queued'].includes(state);
 
   el('title').textContent=current.title;el('brief').textContent=current.brief;
   el('assets').replaceChildren();
@@ -106,6 +119,7 @@ function render(){
   el('posting-status').textContent=current.publication?'Status pengiriman · '+current.publication.status:'';
   el('review').hidden=!version;el('head').hidden=!head;
   el('version').textContent=version?'Versi '+current.versions.length+' · '+(version.ms/1000)+' detik · '+(version.review||'Menunggu ACC'):'';
+  el('quality').textContent=version?.qc?[version.qc.decode?'Decode MP4 lulus':'',...(version.qc.warnings||[])].filter(Boolean).join(' · '):'';
   el('comments').replaceChildren(...(version?.comments||[]).map(c=>{const li=document.createElement('li');li.textContent=c.ms/1000+' dtk · '+c.by+' · '+c.note;return li;}));
   el('approval').textContent=current.approval?'Disetujui untuk '+current.approval.destination+(current.lastSimulation?.at&&current.lastSimulation.version===version.id&&current.lastSimulation.schedule===current.approval.schedule&&current.lastSimulation.caption===current.approval.caption&&current.lastSimulation.destination===current.approval.destination?' · Simulasi tersimpan':''):'Menunggu persetujuan.';
 }
@@ -152,7 +166,7 @@ async function duration(file){
   }finally{video.removeAttribute('src');video.load();URL.revokeObjectURL(url);}
 }
 el('projects').onchange=render;
-document.addEventListener('submit',e=>{
+root.addEventListener('submit',e=>{
   e.preventDefault();const form=e.target,data=Object.fromEntries(new FormData(form)),action=form.id,id=current?.id;
   run(async()=>{
     if(action==='create'){const {id}=await api({...data,action,duration:Number(data.duration)});await load(id);}
@@ -167,7 +181,8 @@ document.addEventListener('submit',e=>{
         const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()));
         const request=await api({action,project:id,type:data.type,bytes:file.size,ms:await duration(file),name:file.name,rights:true,sha256:[...hash].map(b=>b.toString(16).padStart(2,'0')).join('')});
         const r=await fetch(request.url,{method:'PUT',headers:request.headers,body:file});
-        if(!r.ok)throw Error('Penyimpanan menolak unggahan. Coba kembali.');
+        if(!host.isConnected)throw Error('Studio sudah ditutup.');
+  if(!r.ok)throw Error('Penyimpanan menolak unggahan. Coba kembali.');
         await api({action:'confirm',project:id,asset:request.id});await load(id);
       }
     }else{
@@ -177,7 +192,7 @@ document.addEventListener('submit',e=>{
     form.reset();if(action==='approve')await chooseAccount();
   });
 });
-document.addEventListener('click',e=>{
+root.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||(!b.dataset.act&&!b.dataset.play))return;
   run(async()=>{
     if(b.dataset.play){
@@ -196,10 +211,18 @@ document.addEventListener('click',e=>{
   });
 });
 run(async()=>{
-  await load(new URLSearchParams(location.search).get('project'));
+  await load(new URLSearchParams(location.hash.split('?')[1]).get('project'));
   const response=await fetch('/api/state',{headers:sessionHeaders});if(response.ok){
     const state=await response.json();
     for(const row of [...(state.tasks||[]),...(state.content||[])])el('create').elements.link.add(new Option(row.title,row.id));
   }
   return projects.length?'Pilih proyek untuk melanjutkan.':'Belum ada proyek. Buka formulir untuk memulai.';
 });
+
+  return ()=>{
+    timers.forEach(clearInterval);
+    if(localUrl)URL.revokeObjectURL(localUrl);
+    el('player').pause();
+  };
+}
+customElements.define('production-studio',ProductionStudio);

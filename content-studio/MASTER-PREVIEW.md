@@ -4,7 +4,7 @@ Basis b90bfc9 mengandung Studio Video dari PR #3 dan integrasi monitoring pada 7
 
 ## Alur operator
 
-1. Reva membuka Tools Marketing → Studio video → Buka ruang produksi video. Isi brief, pilih konten/tugas, durasi, format dan resolusi. Pilih file referensi serta footage MP4 yang haknya dimiliki. Editor dasar tetap tersedia di halaman Tools.
+1. Reva membuka Tools Marketing → Studio video. Editor dasar dan ruang produksi tersedia dalam satu menu. Isi brief, pilih konten/tugas, durasi, format dan resolusi. Pilih file referensi serta footage MP4 yang haknya dimiliki.
 2. Saat worker FFmpeg aktif, tombol **Edit dengan FFmpeg** mengantrekan timeline baru. Teks video dapat diubah sebelum render revisi. Gunakan **Perbarui status** atau kembali ke proyek setelah refresh. Pembatalan menghentikan finalisasi dan dievaluasi di antara tahapan. Worker memakai tempo transisi referensi dan batas scene sumber, mempertahankan seluruh frame dengan padding, serta menyiapkan trek audio senyap bila sumber tidak memiliki audio.
 3. Putar versi dan periksa produk, suara, teks dan framing. Vanza dapat meminta revisi atau menyetujui versi dengan tujuan, caption dan tanggal WIB. Catatan baru mencabut ACC aktif. Tracker dan Shayla membaca status dari proyek yang sama. Contoh pertanyaan: “Apa status render video saya?” dan “Apa panduan merek?”
 4. Gunakan **Uji jadwal tanpa publikasi**. Snapshot menyimpan digest file, waktu, tujuan dan identitas persetujuan. Output ber-watermark Shotstack stage tidak bisa dikirim ke Zernio melalui Studio.
@@ -19,4 +19,10 @@ Basis b90bfc9 mengandung Studio Video dari PR #3 dan integrasi monitoring pada 7
 
 ## Batas bukti rilis
 
-Rute lokal /api/video/projects mempertahankan sesi, ownership dan proteksi perubahan yang sama, dengan action ingest, queue (202), cancel, revision, approve dan simulate. Pemutaran file lokal membutuhkan sesi+izin proyek di /api/video/file/{project}/{asset}. Jalur hosted memakai izin singkat S3. Durasi unggahan dan hak sumber tetap dibatasi. Verifikasi otomatis FFmpeg meliputi decode, H.264, audio presence, dimensi dan durasi ±500 ms. Pemeriksaan artistik, clipping, freeze, keterbacaan teks dan sinkronisasi suara tetap memerlukan QC lanjutan. Batas akhir release juga mencakup Safari/iOS, sandbox provider, isolasi fisik Redis/bucket, delivery callback dan akses Preview terproteksi. Jangan aktifkan publikasi atau operasi berbayar sebagai bagian dari tes ini.
+Rute lokal /api/video/projects mempertahankan sesi, ownership dan proteksi perubahan yang sama, dengan action ingest, queue (202), cancel, revision, approve dan simulate. Pemutaran file lokal membutuhkan sesi+izin proyek di /api/video/file/{project}/{asset}. Jalur hosted memakai izin singkat S3. Durasi unggahan dan hak sumber tetap dibatasi. Verifikasi otomatis FFmpeg meliputi decode, H.264, audio presence, dimensi dan durasi ±500 ms. Pemeriksaan otomatis mencatat frame gelap, freeze ≥2 detik, dan peak audio mendekati 0 dBFS; output yang gelap sepanjang durasi ditolak. Interpretasi frame statis, clipping aktual, keterbacaan teks dan sinkronisasi suara tetap memerlukan peninjauan manusia. Batas akhir release juga mencakup Safari/iOS, sandbox provider, isolasi fisik Redis/bucket, delivery callback dan akses Preview terproteksi. Jangan aktifkan publikasi atau operasi berbayar sebagai bagian dari tes ini.
+
+## Laporan operasional Head
+
+Cron Vercel yang sudah ada memanggil /api/zernio/cron dengan CRON_SECRET pada 02.00 UTC (09.00 WIB). Ketepatan menit bergantung pada paket Vercel. Dashboard Head menampilkan tujuh laporan terakhir dari maksimal tiga puluh laporan harian. Laporan merangkum kondisi antrean video, persetujuan dan publikasi saat pemeriksaan berjalan. Pemeriksaan ini tidak memanggil model AI.
+
+Email hanya aktif di Production jika MAINTENANCE_MAIL_ENABLED=true, RESEND_API_KEY, MAINTENANCE_FROM (pengirim terverifikasi) dan MAINTENANCE_HEAD_EMAIL terpasang. Kunci idempotensi per tanggal WIB mencegah kirim ganda saat permintaan diulang. Lakukan uji pengiriman terotorisasi sebelum mengandalkan notifikasi.

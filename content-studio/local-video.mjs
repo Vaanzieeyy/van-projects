@@ -80,6 +80,7 @@ export async function localVideo(dir,store,remote=null){
         if(bytes.length!==a.bytes||digest(bytes)!==a.sha256)bad('Materi tidak cocok dengan hash unggahan.');
         await writeFile(inputFile,bytes,{mode:0o600});inputs.set(id,inputFile);
       }
+      await update(current=>{current.job.phase='analysis';return true;});
       const ref=await scenes(inputs.get(j.reference)),sources=[];
       for(const id of j.sources){await update(()=>true);const a=p.assets.find(a=>a.id===id);sources.push({...a,scenes:await scenes(inputs.get(id))});}
       const edl=planTimeline(sources,p.target,ref,p.ratio||'9:16'),[w,h]=dimensions(edl.aspectRatio,p.resolution);
@@ -93,6 +94,7 @@ export async function localVideo(dir,store,remote=null){
         visual+=',drawtext=textfile='+textFile.split('/').at(-1)+':expansion=none:fontsize='+Math.round(Math.min(w,h)*0.04)+':fontcolor=white:box=1:boxcolor=black@0.7:boxborderw=8:x=(w-tw)/2:y=h*0.84-th';
         edl.caption={text:j.subtitle,language:'id',source:'operator'};
       }
+      await update(current=>{current.job.phase='render';return true;});
       const parts=[];
       for(const cut of edl.cuts){
         await update(()=>true);
@@ -105,9 +107,17 @@ export async function localVideo(dir,store,remote=null){
       const manifest=file+'.txt';segments.push(manifest);
       await writeFile(manifest,parts.map(f=>"file '"+f.split('/').at(-1)+"'").join('\n'),{mode:0o600});
       await exec('ffmpeg',['-v','error','-f','concat','-safe','1','-i',manifest,'-c','copy','-movflags','+faststart',file],bounded);
+      await update(current=>{current.job.phase='qc';return true;});
       const qc=await mediaInfo(file);
       if(Math.abs(qc.ms-p.target)>500||qc.width!==w||qc.height!==h||qc.codec!=='h264'||!qc.audio)bad('QC media gagal.');
-      await exec('ffmpeg',['-v','error','-xerror','-i',file,'-f','null','-'],bounded);
+      const check=await exec('ffmpeg',['-v','info','-nostats','-xerror','-i',file,'-vf','blackdetect=d=0.5:pix_th=0.10,freezedetect=n=-50dB:d=2','-af','volumedetect','-f','null','-'],bounded);
+      const black=[...check.stderr.matchAll(/black_start:([\d.]+) black_end:([\d.]+) black_duration:([\d.]+)/g)].map(m=>({start:+m[1],end:+m[2],seconds:+m[3]}));
+      if(black.some(row=>row.seconds>=qc.ms/1000-0.5))bad('QC gagal: sepanjang video berisi frame hitam.');
+      qc.black=black;
+      qc.frozenFrom=[...check.stderr.matchAll(/freeze_start: ([\d.]+)/g)].map(m=>+m[1]);
+      const peak=/max_volume: (-?[\d.]+) dB/.exec(check.stderr);
+      qc.peakDb=peak?Number(peak[1]):null;
+      qc.warnings=[...(black.length?['Periksa bagian gelap.']:[]),...(qc.frozenFrom.length?['Periksa frame statis.']:[]),...(qc.peakDb!==null&&qc.peakDb>=-0.1?['Puncak audio mendekati 0 dBFS.']:[])];
       const bytes=await readFile(file),at=new Date().toISOString(),sha256=digest(bytes);
       await update(()=>true);
       const storage=remote?await remote.upload(output,bytes,p):{local:true};

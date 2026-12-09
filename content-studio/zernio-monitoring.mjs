@@ -1,3 +1,4 @@
+import {readWithBackoff} from './provider-read.mjs';
 import {createHash,randomUUID,timingSafeEqual} from 'node:crypto';
 
 const origin='https://zernio.com/api/v1';
@@ -46,7 +47,7 @@ export function zernioClient({env=process.env,request=fetch}={}) {
     const signal=AbortSignal.timeout(4500);
     let response;
     try{
-      response=await request(url,{method:'GET',headers:{Authorization:'Bearer '+env.ZERNIO_API_KEY.trim(),Accept:'application/json'},redirect:'error',signal});
+      response=await readWithBackoff(request,url,{method:'GET',headers:{Authorization:'Bearer '+env.ZERNIO_API_KEY.trim(),Accept:'application/json'},redirect:'error',signal});
     }catch{
       throw providerError(signal.aborted?'timeout':'unavailable');
     }
