@@ -1,4 +1,4 @@
-import {previewIssues} from './deployment.mjs';
+import {branchPreviewKey,previewIssues} from './deployment.mjs';
 
 const required=['CONTENT_STUDIO_REDIS_KEY','UPSTASH_REDIS_REST_URL','UPSTASH_REDIS_REST_TOKEN','STUDIO_VANZA_PASSWORD','STUDIO_REVA_PASSWORD'];
 const optional=[
@@ -13,7 +13,8 @@ for(const name of [...required,...optional]){
   const present=Boolean(process.env[name]?.trim());
   const alternative=alternatives[name];
   const fallback=alternative && Boolean(process.env[alternative]?.trim());
-  console.log(name,present?'SET':fallback?'SET via '+alternative:preview&&required.includes(name)?'MISSING':'OPTIONAL / NOT CONFIGURED');
+  const fromBranch=name==='CONTENT_STUDIO_REDIS_KEY' && branchPreviewKey(process.env);
+  console.log(name,present?'SET':fromBranch?'SET via Preview branch configuration':fallback?'SET via '+alternative:preview&&required.includes(name)?'MISSING':'OPTIONAL / NOT CONFIGURED');
 }
 if(preview){
   const issues=previewIssues();

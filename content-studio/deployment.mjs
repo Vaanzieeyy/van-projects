@@ -3,12 +3,18 @@ const previewKey=/^metaverse:content-studio:preview(?::[A-Za-z0-9_-]+)?$/;
 const configured=value=>typeof value==='string' && Boolean(value.trim());
 const passwordReady=value=>configured(value) && value.length>=16 && value.length<=512;
 
+export function branchPreviewKey(env){
+  if(env.VERCEL_ENV==='preview' && env.VERCEL_GIT_COMMIT_REF==='feat/marketingku-master-preview'){
+    return 'metaverse:content-studio:preview:marketingku-master';
+  }
+}
+
 export function redisSettings(env=process.env){
   const key=env.CONTENT_STUDIO_REDIS_KEY?.trim();
   return {
     url:env.UPSTASH_REDIS_REST_URL || env.KV_REST_API_URL,
     token:env.UPSTASH_REDIS_REST_TOKEN || env.KV_REST_API_TOKEN,
-    key:key || productionKey
+    key:key || branchPreviewKey(env) || productionKey
   };
 }
 

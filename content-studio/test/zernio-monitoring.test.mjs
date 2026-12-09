@@ -130,3 +130,12 @@ test('Head links and syncs, Reva sees only assigned posts, and cron needs its ow
   assert.match(report.text,/Konten Reva.*Pemeriksaan gagal.*WIB/);
   assert.doesNotMatch(report.text,/Konten Internal|NOT_PUBLIC/);
 });
+
+test('only the designated Preview branch receives its reserved namespace',()=>{
+  const env={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'feat/marketingku-master-preview',
+    KV_REST_API_URL:'https://example.invalid',KV_REST_API_TOKEN:'test',STUDIO_VANZA_PASSWORD:'fixture-head-password',STUDIO_REVA_PASSWORD:'fixture-team-password'};
+  assert.equal(hostedRedisSettings(env).key,'metaverse:content-studio:preview:marketingku-master');
+  assert.throws(()=>hostedRedisSettings({...env,VERCEL_GIT_COMMIT_REF:'another-branch'}));
+  assert.throws(()=>hostedRedisSettings({...env,CONTENT_STUDIO_REDIS_KEY:'metaverse:content-studio:v1'}));
+  assert.equal(hostedRedisSettings({...env,VERCEL_ENV:'production'}).key,'metaverse:content-studio:v1');
+});
