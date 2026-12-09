@@ -18,7 +18,18 @@ const passwords = await localPasswords(database.get(), accountRevision);
 const store = () => database;
 await accountAuth({store, passwords, accountRevision}).provision();
 const host = process.env.HOST || '127.0.0.1';
+const localMedia=process.env.VIDEO_LOCAL_WORKER==='true'&&!process.env.VERCEL
+  ?await (await import('./local-video.mjs')).localVideo(dataDir,database):null;
+if(localMedia){
+  let working=false;
+  setInterval(async()=>{
+    if(working)return;
+    working=true;
+    try{await localMedia.runOne();}catch{console.error('Antrean video lokal gagal diperiksa.');}finally{working=false;}
+  },1500).unref();
+}
 const handle = studioHandler({
+  localMedia,
   store,
   secureCookie:!['127.0.0.1','::1','localhost'].includes(host),
   passwords,

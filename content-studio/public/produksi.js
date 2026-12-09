@@ -1,5 +1,6 @@
 const el=id=>document.getElementById(id);
 const sessionHeaders={'x-marketing-tab':localStorage.getItem('marketingku.browser')||''};
+let queueEnabled=false,localWorker=false,localUrl=null;
 let projects=[],current,head=false,busy=false,zReady=false,live=false;
 let accounts=[],reading=false,readAt=0,accountAttempt=0;
 const approvalForm=el('approve');
@@ -80,7 +81,16 @@ function render(){
   current=projects.find(p=>p.id===el('projects').value);
   el('detail').hidden=!current;
   el('player').pause();el('player').removeAttribute('src');el('player').load();el('player').hidden=true;
+  if(localUrl){URL.revokeObjectURL(localUrl);localUrl=null;}
   if(!current)return;
+  el('local-actions').hidden=!queueEnabled;
+  el('edit-subtitle').value=current.subtitle||'';
+  const state=current.job?.state;
+  const labels={queued:'Dalam antrean',running:'Sedang mengedit',done:'Selesai',failed:'Gagal',cancelled:'Dibatalkan'};
+  el('job-state').textContent=[labels[state],current.job?.error].filter(Boolean).join(' · ');
+  document.querySelector('[data-act="cancel"]').disabled=!['running','queued'].includes(state);
+  document.querySelector('[data-act="queue"]').disabled=['running','queued'].includes(state);
+
   el('title').textContent=current.title;el('brief').textContent=current.brief;
   el('assets').replaceChildren();
   for(const asset of current.assets.filter(a=>a.ready)){
@@ -95,12 +105,12 @@ function render(){
   el('schedule-status').hidden=!head||!current.publication;
   el('posting-status').textContent=current.publication?'Status pengiriman · '+current.publication.status:'';
   el('review').hidden=!version;el('head').hidden=!head;
-  el('version').textContent=version?'Versi '+current.versions.length+' · '+(version.ms/1000)+' detik':'';
+  el('version').textContent=version?'Versi '+current.versions.length+' · '+(version.ms/1000)+' detik · '+(version.review||'Menunggu ACC'):'';
   el('comments').replaceChildren(...(version?.comments||[]).map(c=>{const li=document.createElement('li');li.textContent=c.ms/1000+' dtk · '+c.by+' · '+c.note;return li;}));
   el('approval').textContent=current.approval?'Disetujui untuk '+current.approval.destination+(current.lastSimulation?.at&&current.lastSimulation.version===version.id&&current.lastSimulation.schedule===current.approval.schedule&&current.lastSimulation.caption===current.approval.caption&&current.lastSimulation.destination===current.approval.destination?' · Simulasi tersimpan':''):'Menunggu persetujuan.';
 }
 async function load(selected){
-  const data=await api();projects=data.projects;head=data.head;live=data.canPublish;zReady=data.zReady;
+  const data=await api();projects=data.projects;localWorker=data.localWorker;queueEnabled=data.queueEnabled;head=data.head;live=data.canPublish;zReady=data.zReady;
   el('z-log-panel').hidden=!head;el('z-log-refresh').disabled=!zReady;
   if(head&&zReady&&!logAttempt)refreshLogs();
   if(head&&!zReady)el('z-log-note').textContent='Hubungkan Zernio untuk melihat aktivitas profil brand.';
@@ -150,6 +160,10 @@ document.addEventListener('submit',e=>{
       for(const file of form.elements.file.files){
         if(file.size>3*1024*1024)throw Error('Ukuran '+file.name+' melebihi 3 MiB.');
         el('notice').textContent='Mengunggah '+file.name+'…';
+        if(localWorker){
+          const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(Error('File tidak terbaca.'));reader.readAsDataURL(file);});
+          await api({action:'ingest',project:id,data:encoded,type:data.type,name:file.name,rights:true});await load(id);continue;
+        }
         const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()));
         const request=await api({action,project:id,type:data.type,bytes:file.size,ms:await duration(file),name:file.name,rights:true,sha256:[...hash].map(b=>b.toString(16).padStart(2,'0')).join('')});
         const r=await fetch(request.url,{method:'PUT',headers:request.headers,body:file});
@@ -157,7 +171,7 @@ document.addEventListener('submit',e=>{
         await api({action:'confirm',project:id,asset:request.id});await load(id);
       }
     }else{
-      await api({...data,action,project:id,version:current.versions.at(-1)?.id,ms:Math.round(Number(data.sec)*1000),checked:form.checkValidity(),tiktok:{privacyLevel:data.privacy,commercialContentType:data.commercial,consent:!!data.musicConsent,allowComment:!!data.allowComment,allowDuet:!!data.allowDuet,allowStitch:!!data.allowStitch},schedule:data.schedule?data.schedule+':00+07:00':undefined});
+      await api({...data,action,project:id,version:current.versions.at(-1)?.id,reviewRevision:current.versions.at(-1)?.reviewRevision||0,ms:Math.round(Number(data.sec)*1000),checked:form.checkValidity(),tiktok:{privacyLevel:data.privacy,commercialContentType:data.commercial,consent:!!data.musicConsent,allowComment:!!data.allowComment,allowDuet:!!data.allowDuet,allowStitch:!!data.allowStitch},schedule:data.schedule?data.schedule+':00+07:00':undefined});
       await load(id);
     }
     form.reset();if(action==='approve')await chooseAccount();
@@ -167,14 +181,22 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||(!b.dataset.act&&!b.dataset.play))return;
   run(async()=>{
     if(b.dataset.play){
-      const {url}=await api({action:'play',project:current.id,asset:b.dataset.play});el('player').src=url;el('player').hidden=false;await el('player').play();return 'Memutar materi proyek.';
+      let url;
+      if(current.assets.find(a=>a.id===b.dataset.play)?.local){
+        const response=await fetch('/api/video/file/'+current.id+'/'+b.dataset.play,{headers:sessionHeaders});
+        if(!response.ok)throw Error('File tidak tersedia untuk akun ini.');
+        if(localUrl)URL.revokeObjectURL(localUrl);
+        url=localUrl=URL.createObjectURL(await response.blob());
+      }else{({url}=await api({action:'play',project:current.id,asset:b.dataset.play}));}
+      el('player').src=url;el('player').hidden=false;await el('player').play();return 'Memutar materi proyek.';
     }
+    if(b.dataset.act==='refresh'){await load(current.id);return 'Status diperbarui.';}
     if(b.dataset.act==='zschedule'&&!confirm('Program pengiriman ke '+current.approval.destination+' pada '+new Date(current.approval.schedule).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB?'))return 'Penjadwalan dibatalkan.';
-    await api({action:b.dataset.act,project:current.id,approvedAt:current.approval?.at,version:current.versions.at(-1)?.id});await load(current.id);return b.dataset.act==='simulate'?'Simulasi selesai. Belum ada kiriman ke platform.':'Status proyek diperbarui.';
+    await api({action:b.dataset.act,subtitle:el('edit-subtitle').value,job:current.job?.id,project:current.id,approvedAt:current.approval?.at,version:current.versions.at(-1)?.id});await load(current.id);return b.dataset.act==='simulate'?'Simulasi selesai. Belum ada kiriman ke platform.':'Status proyek diperbarui.';
   });
 });
 run(async()=>{
-  await load();
+  await load(new URLSearchParams(location.search).get('project'));
   const response=await fetch('/api/state',{headers:sessionHeaders});if(response.ok){
     const state=await response.json();
     for(const row of [...(state.tasks||[]),...(state.content||[])])el('create').elements.link.add(new Option(row.title,row.id));

@@ -69,7 +69,12 @@ export function client(env=process.env,request=fetch){
     async lookup(id,remote){
       const data=remote?await call('posts/'+encodeURIComponent(remote)):await call('posts',{externalId:id,profileId:await profile()});
       const post=remote?data.post:data.posts?.find(p=>p.externalId===id);
-      return post?{id:post._id,status:post.status||'accepted'}:null;
+      if(!post)return null;
+      const channels=(post.platforms||[]).map(item=>{
+        const url=URL.parse(item.platformPostUrl||'');
+        return {platform:String(item.platform||'').slice(0,40),status:String(item.status||'pending').slice(0,40),url:url?.protocol==='https:'&&!url.username&&!url.password?url.href:null};
+      });
+      return {id:post._id,status:post.status||'accepted',channels};
     }
   };
 }

@@ -1,3 +1,5 @@
+import {readNotification,reconcileNotification} from './publication-webhook.mjs';
+import {client as publicationClient} from './zernio.mjs';
 import {syncReport,configured as zernioConfigured} from './zernio.mjs';
 import {production} from './video-production.mjs';
 import {promoPeriod} from './promo.mjs';
@@ -42,7 +44,7 @@ async function body(request,limit=32768) {
 
 const html = new URL('./public/index.html',import.meta.url);
 
-export function studioHandler({store, secureCookie=false, passwords={}, staticResponse, zernio=zernioClient()}) {
+export function studioHandler({store, secureCookie=false, passwords={}, staticResponse, localMedia, zernio=zernioClient()}) {
   const social=socialService();
   const trends=trendService();
   const auth=accountAuth({store,passwords,secureCookie,accountRevision:process.env.STUDIO_ACCOUNT_REVISION || '1'});
@@ -58,6 +60,11 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
         ? (typeof studioPath === 'string' ? '/api/'+studioPath : '/')
         : url.pathname;
       if (path.startsWith('/api/')) {
+        if(path==='/api/zernio/webhook'&&req.method==='POST'){
+          if(process.env.ZERNIO_WEBHOOK_ENABLED!=='true')throw fail('Callback belum aktif.',503);
+          const raw=await readNotification(req);
+          return send(200,await reconcileNotification({raw,signature:req.headers['x-zernio-signature'],secret:process.env.ZERNIO_WEBHOOK_SECRET,store:store(),provider:publicationClient()}));
+        }
         if(req.headers['sec-fetch-site']==='cross-site' && req.method!=='GET')throw fail('Permintaan lintas situs ditolak.',403);
         if (req.method !== 'GET' && req.headers['x-content-studio'] !== '1') throw fail('Permintaan perubahan tidak valid.',403);
         if(path==='/api/zernio/daily' && req.method==='GET'){
@@ -85,9 +92,17 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
         if (path==='/api/logout' && req.method==='POST') return send(200,{ok:true},{'Set-Cookie':await auth.logout(req)});
         viewer=await auth.profile(req);
         if (!viewer) throw fail('Silakan masuk terlebih dahulu.',401);
+        if(localMedia&&req.method==='GET'&&path.startsWith('/api/video/file/')){
+          const [,projectId,assetId]=path.slice('/api/video/file'.length).split('/');
+          const db=await store().get(),actor=auth.profileIn(req,db);
+          const project=db.videoProjects?.find(p=>p.id===projectId&&(actor?.role==='head'||actor?.id===p.owner));
+          if(!project?.assets.some(a=>a.id===assetId&&a.local&&a.ready))throw fail('Materi tidak ditemukan.',404);
+          const bytes=await localMedia.read(assetId);
+          return res.writeHead(200,{'Content-Type':'video/mp4','Cache-Control':'private, no-store','Content-Length':bytes.length}).end(bytes);
+        }
         if(path==='/api/video/projects' && ['GET','POST'].includes(req.method)){
-          const input=req.method==='POST'?await body(req):{action:'list'};
-          return send(200,await production({input,store:store(),profile:auth.profileIn,req}));
+          const input=req.method==='POST'?await body(req,localMedia?4300000:32768):{action:'list'};
+          return send(input.action==='queue'?202:200,await production({input,store:store(),profile:auth.profileIn,req,localMedia}));
         }
         if(path.startsWith('/api/zernio/')){
           const head=db=>{

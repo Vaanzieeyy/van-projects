@@ -21,6 +21,10 @@
   ],
   "rewrites": [
     {
+      "source": "/api/zernio/webhook",
+      "destination": "/api/studio?studioPath=zernio/webhook"
+    },
+    {
       "source": "/",
       "destination": "/api/studio"
     },

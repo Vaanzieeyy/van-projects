@@ -8,7 +8,8 @@
     "test": "node --test",
     "env:check": "node --env-file-if-exists=.env env-check.mjs",
     "zernio:check": "node --env-file-if-exists=.env zernio-check.mjs",
-    "build:vercel": "node env-check.mjs"
+    "build:vercel": "node env-check.mjs",
+    "worker:preview": "node --env-file-if-exists=.env video-worker.mjs"
   },
   "engines": {
     "node": "24.x"
