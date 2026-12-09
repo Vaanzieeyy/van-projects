@@ -40,8 +40,9 @@ export function zernioClient({env=process.env,request=fetch}={}) {
     if(!enabled(env))throw fail('Sinkronisasi Zernio dinonaktifkan.',503);
     if(!env.ZERNIO_API_KEY?.trim())throw fail('Koneksi Zernio belum dikonfigurasi.',503);
   }
-  async function get(path,query){
-    requireConnection();
+  async function get(path,query,{monitoring=true}={}){
+    if(monitoring)requireConnection();
+    else if(!env.ZERNIO_API_KEY?.trim())throw fail('Atur ZERNIO_API_KEY di environment server deployment ini.',503);
     const url=new URL(origin+path);
     if(query)url.search=new URLSearchParams(query).toString();
     const signal=AbortSignal.timeout(4500);
@@ -61,6 +62,20 @@ export function zernioClient({env=process.env,request=fetch}={}) {
   }
   return {
     requireConnection,
+    async verifyCredential(){
+      const data=await get('/auth/verify',null,{monitoring:false});
+      if(data?.valid===false)throw providerError('credentials');
+      if(data?.valid!==true)throw providerError('schema');
+      return {verified:true,checkedAt:new Date().toISOString()};
+    },
+    async listKeys(){
+      const data=await get('/api-keys',null,{monitoring:false});
+      if(!Array.isArray(data?.apiKeys))throw providerError('schema');
+      return {keys:data.apiKeys.map(row=>({
+        name:typeof row?.name==='string'?row.name.slice(0,120):'Tanpa nama',
+        expiresAt:iso(row?.expiresAt)
+      }))};
+    },
     async logs(until,{smoke=false}={}){
       const records=new Map();
       const from=new Date(Date.parse(until)-logDays*86400000).toISOString();

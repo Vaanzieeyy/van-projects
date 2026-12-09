@@ -111,6 +111,10 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
             return actor;
           };
           if(viewer.role!=='head')throw fail('Akses khusus Head.',403);
+          if(req.method==='GET' && ['/api/zernio/verify','/api/zernio/keys'].includes(path)){
+            head(await store().get());
+            return send(200,path.endsWith('/verify')?await zernio.verifyCredential():await zernio.listKeys());
+          }
           if(path==='/api/zernio/logs' && req.method==='GET'){
             const db=await store().get();
             head(db);

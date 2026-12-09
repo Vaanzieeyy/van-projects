@@ -139,3 +139,20 @@ test('only the designated Preview branch receives its reserved namespace',()=>{
   assert.throws(()=>hostedRedisSettings({...env,CONTENT_STUDIO_REDIS_KEY:'metaverse:content-studio:v1'}));
   assert.equal(hostedRedisSettings({...env,VERCEL_ENV:'production'}).key,'metaverse:content-studio:v1');
 });
+
+test('credential checks run independently of log sync and redact provider secrets',async()=>{
+  const paths=[];
+  const client=zernioClient({env:{ZERNIO_API_KEY:'test-only'},request:async(url,opts)=>{
+    paths.push(url.pathname);
+    assert.equal(opts.headers.Authorization,'Bearer test-only');
+    return Response.json(url.pathname.endsWith('/verify')?{valid:true,email:'private@example.invalid'}:
+      {apiKeys:[{name:'Studio',key:'secret',keyPreview:'hidden',id:'private'}]});
+  }});
+  const result=await client.verifyCredential();
+  assert.deepEqual(Object.keys(result).sort(),['checkedAt','verified']);
+  assert.equal(result.verified,true);
+  assert.deepEqual(await client.listKeys(),{keys:[{name:'Studio',expiresAt:null}]});
+  assert.deepEqual(paths,['/api/v1/auth/verify','/api/v1/api-keys']);
+  await assert.rejects(zernioClient({env:{}}).verifyCredential(),/ZERNIO_API_KEY/);
+  await assert.rejects(zernioClient({env,request:async()=>Response.json({valid:false})}).verifyCredential());
+});
