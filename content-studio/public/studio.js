@@ -408,18 +408,11 @@ async function askShayla(message,web=false){
 }
 function clearChat(){shaylaEpoch++;shaylaBusy=false;shaylaTurns=[];updateChat();}
 
-function dailyReportPanel(){
-  if(!assignable()||db.demo)return '';
-  const rows=db.maintenance||[];
-  return '<details class="panel desk-tool"><summary>Laporan operasional · 09.00 WIB</summary>'+
-    (rows.length?rows.map(r=>'<article><h3>'+esc(r.day)+'</h3><p>'+r.projects+' proyek · '+r.queued+' dalam antrean · '+r.ready+' menunggu ACC</p><p>'+
-      (r.findings.length?r.findings.map(f=>esc(f.label)+' ('+f.count+')').join(' · '):'Tidak ada kendala tercatat pada antrean dan publikasi.')+'</p></article>').join(''):'<p>Belum ada laporan tersimpan. Laporan pertama muncul setelah pemeriksaan terjadwal berjalan di production.</p>')+'</details>';
-}
 function dashboard() {
   const upcoming = sorted(db.content,'date').filter(i=>i.status!=='Tayang');
   const deadlines = sorted(db.tasks,'due').filter(i=>i.status!=='Selesai');
   const analytics = projectStats();
-  return heading('Dashboard Konten','Ruang kerja tim marketing Metaverse Koper.',editable()?button('Konten baru','content'):`<a class="button primary" href="#vip">${icon('spark')} Laporan VIP</a>`) + dailyReportPanel() +
+  return heading('Dashboard Konten','Ruang kerja tim marketing Metaverse Koper.',editable()?button('Konten baru','content'):`<a class="button primary" href="#vip">${icon('spark')} Laporan VIP</a>`) +
     `<section class="workspace-banner" aria-labelledby="banner-title"><div class="banner-copy"><small>Metaverse Koper</small><h2 id="banner-title">Ruang kerja marketing</h2><p>Marketingku menyatukan riset, jadwal konten, penugasan, dan laporan kampanye. Tim bisa melihat siapa yang mengerjakan setiap brief, kapan konten harus tayang, dan bagaimana hasilnya setelah terbit.</p><a class="button" href="#tracker">Buka tracker konten ${icon('right')}</a></div><div class="collection-photo" role="img" aria-label="Empat koper Metaverse berwarna navy, hitam, abu-abu, dan merah muda"></div></section>
      <nav class="workflow-links" aria-label="Alur kerja marketing">${[['feed','Riset kompetitor'],['kalender','Jadwal konten'],['tugas','Penugasan'],['tools','Tools marketing'],['tracker','Progres konten'],['performa','Evaluasi hasil'],['pengingat','Pengingat']].map(([route,label])=>`<a href="#${route}">${icon(pages[route].icon)}<span>${label}</span></a>`).join('')}</nav>
      ${recommendationPanel()}<section class="stats" aria-label="Ringkasan">

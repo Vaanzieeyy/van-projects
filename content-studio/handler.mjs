@@ -1,4 +1,3 @@
-import {dailyMaintenance} from './maintenance.mjs';
 import {readNotification,reconcileNotification} from './publication-webhook.mjs';
 import {client as publicationClient} from './zernio.mjs';
 import {syncReport,configured as zernioConfigured} from './zernio.mjs';
@@ -79,13 +78,7 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
         }
         if(path==='/api/zernio/cron' && req.method==='GET'){
           if(!acceptsCron(req.headers.authorization,process.env.CRON_SECRET))throw fail('Akses ditolak.',401);
-          const storage=store();
-          let sync;
-          let maintenance;
-          try{
-            sync=process.env.ZERNIO_LOGS_ENABLED==='true'?await syncZernio({store:storage,client:zernio}):{enabled:false};
-          }finally{maintenance=await dailyMaintenance({store:storage});}
-          return send(200,{...sync,maintenance});
+          return send(200,await syncZernio({store:store(),client:zernio}));
         }
         if (path==='/api/session' && req.method==='GET') return send(200,{profile:await auth.profile(req),demo:false});
         if(path==='/api/session' && req.method==='POST')return send(200,await auth.touch(req));
