@@ -2,3 +2,5 @@ body{display:block;background:#f3f5fa}.production{margin:auto;max-width:50rem;pa
 #z-results article{padding:1rem 0;border-bottom:1px solid #d2d9e3;overflow-wrap:anywhere}#z-results article p{margin:.25rem 0}#tiktok-controls{border:1px solid #d2d9e3;padding:1rem}#tiktok-controls label{margin-top:.5rem}
 
 #z-log-list li{padding:.35rem 0}#z-log-list .log-failed{color:#983324;font-weight:600}
+
+.production .actions,.production form{row-gap:.8rem}.production :is(button,summary,select){min-height:44px}.production :focus-visible{outline:3px solid #1748b4;outline-offset:3px}.production label,.production select,.production textarea,.production input{min-width:0}.production #title,.production #brief{overflow-wrap:anywhere}

@@ -1,3 +1,4 @@
+import {brand} from './video-workflow.mjs';
 import {performanceReport} from './shayla-performance.mjs';
 import {searchWeb} from './shayla-web.mjs';
 import {taskTools} from './shayla-tasks.mjs';
@@ -18,6 +19,11 @@ export async function answerShayla(payload,workspace,{env=process.env,request=fe
   }
   const prompt=turns.at(-1).content.trim();
   await receive(prompt);
+  if(/panduan (brand|merek)|brand guideline|aturan merek/i.test(prompt))return {source:'Panduan merek · '+brand.version,text:brand.rules.join('\n')+'\nSumber: '+brand.version};
+  if(/status (studio|video|render|revisi)|antrean video/i.test(prompt)){
+    const rows=workspace.videoWorkflow||[];
+    return {source:'Studio video',text:rows.length?rows.slice(0,15).map(r=>r.title+' · '+r.status+' · '+r.count+' versi · '+r.updated+' ['+r.id+']').join('\n'):'Belum ada proyek video dalam ruang kerja Anda.'};
+  }
   if(publicationReport && /\bzernio\b|\bstatus (?:publikasi|tayang|unggahan)\b/i.test(prompt)){
     return {source:'Ruang kerja',text:publicationReport()};
   }

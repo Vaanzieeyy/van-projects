@@ -17,7 +17,7 @@ test('only Head approves exact file and schedule; review invalidates authorizati
 });
 test('project ownership persists and config is visible only to head',async()=>{
  const {production}=await import('../video-production.mjs');
- const db={tasks:[{id:'task'}],content:[]},store={get:async()=>db,change:async f=>f(db)};
+ const db={tasks:[{id:'task',owner:'reva'}],content:[]},store={get:async()=>db,change:async f=>f(db)};
  const call=(id,role,input)=>production({input,store,profile:()=>({id,role,canEdit:true,name:id}),req:{headers:{}}});
  const {id}=await call('reva','digital-marketing',{action:'create',title:'Roda',brief:'Demo',duration:15,link:'task'});
  const list=await call('reva','digital-marketing',{action:'list'});assert.equal(list.projects[0].id,id);assert.equal(list.integrations,undefined);

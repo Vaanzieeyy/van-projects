@@ -2,6 +2,7 @@ import { studioHandler } from '../handler.mjs';
 import { redisStore } from '../stores.mjs';
 import { hostedRedisSettings } from '../deployment.mjs';
 
+export const config={api:{bodyParser:false}};
 let storage;
 export default studioHandler({
   secureCookie:true,

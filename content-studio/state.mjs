@@ -1,3 +1,4 @@
+import {workflow} from './video-workflow.mjs';
 const groups = new Set(['content','tasks','research','marketing']);
 const fields = {
   content: ['title','date','time','channel','format','pillar','status','owner','hook','cta','brief','kpi','researchId'],
@@ -30,6 +31,7 @@ export function workspaceState(db, profile, demo) {
   const own = item => item.owner === profile.name;
   return {
     profile:{...profile,...db.userProfiles?.[profile.id]},demo,
+    videoWorkflow:(db.videoProjects||[]).filter(p=>profile.role==='head'||p.owner===profile.id).map(workflow),
     nameRequests:profile.canAssign?Object.entries(db.userProfiles??{}).filter(([,p])=>p.pending).map(([user,p])=>({user,...p.pending})):[],
     competitors:db.competitors ?? starterCompetitors,
     research:db.research,

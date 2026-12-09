@@ -1025,6 +1025,7 @@ async function reloadTracker(manual=false){
 setInterval(reloadTracker,60000);
 function trackerPage(){
   return heading('Tracker konten','Telusuri satu konten dari brief, tugas produksi, dan jadwal tayang hingga hasilnya.',db.demo?'':'<button type="button" class="button" data-tracker-refresh>Perbarui data</button>')+
+    ((db.videoWorkflow||[]).length?('<section class="panel"><h2>Produksi video</h2>'+db.videoWorkflow.map(v=>'<p><a href="/produksi.html?project='+encodeURIComponent(v.id)+'">'+esc(v.title)+'</a> · '+esc(v.status)+' · '+v.count+' versi'+(v.schedule?' · '+esc(new Date(v.schedule).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}))+' WIB':'')+(v.channels||[]).map(c=>' · '+esc(c.platform)+' '+esc(c.status)).join('')+'</p>').join('')+'</section>'):'')+
     (assignable()&&db.zernioState==='ready'? `<details class="panel zernio-link-panel">
       <summary>Tautkan unggahan Zernio</summary>
       <form id="zernio-link" class="toolbar zernio-toolbar">

@@ -1,3 +1,4 @@
+import {brand,ratios,queueJob,cancelJob,revision} from './video-workflow.mjs';
 import {client as zernio,configured as hasZernio,liveEnabled,syncReport,reservePost} from './zernio.mjs';
 import {randomUUID,createHash} from 'node:crypto';
 import {S3Client,GetObjectCommand,HeadObjectCommand,PutObjectCommand} from '@aws-sdk/client-s3';
@@ -31,25 +32,30 @@ export function validateCuts(cuts,assets,target) {
 export function lockedReview(p,actor,input) {
   const version=p.versions.at(-1);
   if(!version||input.version!==version.id)reject('Versi video sudah berubah.',409);
+  if(input.reviewRevision!==undefined&&input.reviewRevision!==(version.reviewRevision||0))reject('Catatan atau keputusan telah berubah. Muat ulang sebelum melanjutkan.',409);
   if(input.action==='comment'){
+    version.reviewRevision=(version.reviewRevision||0)+1;
     if(!Number.isInteger(input.ms)||input.ms<0||input.ms>version.ms||!str(input.note,700))reject('Periksa waktu dan isi komentar.');
     version.comments.push({ms:input.ms,note:str(input.note,700),by:actor.name,at:new Date().toISOString()});
+    if(version.review==='Disetujui')version.review='Menunggu ACC';
     p.approval=null;
     return;
   }
   if(actor.role!=='head')reject('Hanya Head yang dapat menyetujui atau menguji jadwal.',403);
   if(input.action==='approve'){
     if(input.checked!==true||!str(input.caption,2000)||!str(input.destination,150)||!(Date.parse(input.schedule)>Date.now()))reject('Lengkapi pemeriksaan video, caption, akun tujuan dan jadwal.');
+    if(version.review==='Perlu revisi')reject('Unggah atau render versi revisi sebelum ACC.',409);
+    version.reviewRevision=(version.reviewRevision||0)+1;version.review='Disetujui';
     p.approval={version:version.id,sha256:version.sha256,caption:str(input.caption,2000),destination:str(input.destination,150),schedule:new Date(input.schedule).toISOString(),by:actor.id,at:new Date().toISOString()};
   } else {
     if(!p.approval||p.approval.sha256!==version.sha256||p.approval.version!==version.id||Date.parse(p.approval.schedule)<=Date.now())reject('Perlu persetujuan untuk versi dan jadwal ini.',409);
-    p.lastSimulation={...p.approval,at:new Date().toISOString()};
+    if(p.lastSimulation?.approvalAt!==p.approval.at)p.lastSimulation={...p.approval,id:randomUUID(),mode:'dry-run',timezone:'Asia/Jakarta',approvalAt:p.approval.at,at:new Date().toISOString()};
   }
 }
 function view(p) {
   return {...p,assets:p.assets.map(({key,versionId,...publicAsset})=>publicAsset),versions:p.versions.map(({key,...version})=>version)};
 }
-export async function production({input,store,profile,req}) {
+export async function production({input,store,profile,req,localMedia}) {
   const access=(db)=>{
     const actor=profile(req,db);
     if(!actor?.canEdit)reject('Silakan masuk kembali.',401);
@@ -75,13 +81,16 @@ export async function production({input,store,profile,req}) {
       ['Gemini',config.VIDEO_ANALYSIS_ENABLED!=='true'?'disabled':config.GEMINI_API_KEY&&config.GEMINI_MODEL?'configured':'missing'],
       ['Shotstack sandbox',config.VIDEO_RENDER_ENABLED!=='true'?'disabled':config.SHOTSTACK_API_KEY&&config.SHOTSTACK_ENV==='stage'?'configured':'missing']
     ].map(([name,state])=>({name,state,configured:state==='configured'})):undefined;
-    return {projects:allowed.map(view),head:actor.role==='head',integrations,zReady:hasZernio(),canPublish:liveEnabled()};
+    return {queueEnabled:Boolean(localMedia)||process.env.VIDEO_FFMPEG_WORKER_ENABLED==='true',localWorker:Boolean(localMedia),projects:allowed.map(view),head:actor.role==='head',integrations,zReady:hasZernio(),canPublish:liveEnabled()};
   }
   if(input.action==='create')return change(({actor,projects},db)=>{
-    if(!str(input.title,120)||!str(input.brief,2000)||![15,30].includes(input.duration))reject('Lengkapi judul, brief dan durasi.');
+    if(!str(input.title,120)||!str(input.brief,2000)||![15,30,45,60,90].includes(input.duration))reject('Lengkapi judul, brief dan durasi.');
     if(projects.length>=200)reject('Antrean sudah mencapai 200 proyek.',409);
     if(input.link&&!db.tasks.some(t=>t.id===input.link)&&!db.content.some(c=>c.id===input.link))reject('Tugas atau konten tidak ditemukan.');
-    const p={id:randomUUID(),title:str(input.title,120),brief:str(input.brief,2000),link:str(input.link,100),target:input.duration*1000,owner:actor.role==='head'?'reva':actor.id,assets:[],versions:[],created:new Date().toISOString()};
+    const ratio=input.ratio??'9:16',resolution=Number(input.resolution??720);
+    if(!Object.hasOwn(ratios,ratio)||![720,1080].includes(resolution))reject('Pilih rasio dan resolusi yang tersedia.');
+    if(input.link&&actor.role!=='head'&&![...db.tasks,...db.content].some(t=>t.id===input.link&&t.owner===actor.name))reject('Tugas atau konten bukan milik akun ini.',403);
+    const p={id:randomUUID(),ratio,resolution,brandVersion:brand.version,subtitle:str(input.subtitle,100),title:str(input.title,120),brief:str(input.brief,2000),link:str(input.link,100),target:input.duration*1000,owner:actor.role==='head'?'reva':actor.id,assets:[],versions:[],created:new Date().toISOString()};
     projects.unshift(p);return {id:p.id};
   });
   if(['zlogs','zaccounts','zreport','ztiktok','zschedule','zstatus'].includes(input.action)&&actor.role!=='head')reject('Akses ini khusus Head.',403);
@@ -96,6 +105,28 @@ export async function production({input,store,profile,req}) {
     return {levels:(info.privacyLevels||[]).map(i=>i.value),allowed:info.postingLimits?.interactionSettings||{},canPost:info.creator?.canPostMore!==false};
   }
   if(!p)reject('Pilih proyek.');
+  if(input.action==='revision')return change(({project,actor})=>{revision(project,actor,input);return {ok:true};});
+  if(input.action==='queue'||input.action==='cancel'){
+    if(!localMedia&&process.env.VIDEO_FFMPEG_WORKER_ENABLED!=='true')reject('Worker FFmpeg belum aktif pada environment ini.',503);
+    return change(({project})=>{
+      if(input.action==='cancel')return cancelJob(project,input.job);
+      if(typeof input.subtitle==='string')project.subtitle=str(input.subtitle,100);
+      return queueJob(project);
+    });
+  }
+  if(input.action==='ingest'){
+    if(!localMedia)reject('Penyimpanan lokal belum diaktifkan.',503);
+    const asset=await localMedia.ingest(input);
+    try{return await change(({project})=>{
+      if(project.assets.length>=24)reject('Maksimal 24 materi per proyek.');
+      project.assets.push(asset);
+      if(asset.type==='final'){
+        project.versions.push({id:asset.id,parent:project.versions.at(-1)?.id||null,sha256:asset.sha256,ms:asset.ms,comments:[],review:'Menunggu ACC',provider:'manual-local',qc:{decode:true},at:new Date().toISOString()});
+        project.approval=null;
+      }
+      return {id:asset.id};
+    });}catch(e){await localMedia.discard(asset.id);throw e;}
+  }
   if(input.action==='approve'&&input.account){
     if(actor.role!=='head')reject('Persetujuan memerlukan Head.',403);
     const account=(await provider.accounts()).find(a=>a.id===input.account);
@@ -120,6 +151,7 @@ export async function production({input,store,profile,req}) {
     if(!liveEnabled())reject('Penjadwalan aktif hanya pada production yang diotorisasi.',403);
     const {Bucket,client}=location();
     const job=await change(({project})=>{
+      if(p.versions.at(-1)?.watermark||p.versions.at(-1)?.provider==='shotstack-stage'||p.render?.id===input.version)reject('Output sandbox tidak dapat dipublikasikan.',409);
       if(!input.approvedAt||project.approval?.at!==input.approvedAt)reject('Persetujuan berubah. Muat ulang sebelum mengirim.',409);
       return reservePost(project,input.version);
     });
@@ -127,6 +159,7 @@ export async function production({input,store,profile,req}) {
     try{
       const asset=p.assets.find(a=>a.ready&&a.id===job.approval.version&&a.sha256===job.approval.sha256);
       if(!asset)reject('MP4 yang disetujui tidak tersedia.',409);
+      if(asset.local)reject('Aset lokal khusus uji internal.',409);
       const source=await client.send(new GetObjectCommand({Bucket,...object(asset)}));
       const bytes=Buffer.from(await source.Body.transformToByteArray());
       if(createHash('sha256').update(bytes).digest('hex')!==asset.sha256)reject('Isi video berubah sejak persetujuan.',409);
@@ -234,7 +267,7 @@ export async function production({input,store,profile,req}) {
         project.renderCount=(project.renderCount||0)+1;
         project.render={attempt,status:'submitting',cuts};return true;
       });
-      const response=await fetch(base,{method:'POST',headers,body:JSON.stringify({timeline:{tracks:[{clips}]},output:{format:'mp4',resolution:'hd',aspectRatio:'9:16'}}),signal:AbortSignal.timeout(12000)});
+      const response=await fetch(base,{method:'POST',headers,body:JSON.stringify({timeline:{tracks:[{clips}]},output:{format:'mp4',resolution:p.resolution===1080?'1080':'hd',aspectRatio:p.ratio||'9:16'}}),signal:AbortSignal.timeout(12000)});
       if(!response.ok)reject('Pengajuan render perlu diperiksa di Shotstack sebelum dicoba lagi.',502);
       const id=(await response.json()).response?.id;
       if(typeof id!=='string'||!id)reject('ID render belum diterima.',502);
@@ -267,7 +300,7 @@ export async function production({input,store,profile,req}) {
     return change(({project})=>{
       if(project.render.id!==job.id)reject('Render aktif telah berubah.',409);
       if(project.render.status==='done')return {ok:true};
-      project.assets.push(asset);project.versions.push({id:asset.id,ms:asset.ms,sha256,comments:[],cuts:project.render.cuts,at:new Date().toISOString()});
+      project.assets.push(asset);project.versions.push({id:asset.id,parent:project.versions.at(-1)?.id||null,provider:'shotstack-stage',watermark:true,review:'Menunggu ACC',ms:asset.ms,sha256,comments:[],cuts:project.render.cuts,at:new Date().toISOString()});
       project.render.status='done';project.approval=null;return {ok:true};
     });
   }
