@@ -120,19 +120,33 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
   }
   async function keywordVideos(keyword,cursor){
     if(cursor && !/^\d{1,3}$/.test(cursor))throw fail('Halaman video tidak valid.');
-    const links=await resolveIdentifier('videos:'+keyword.toLowerCase(),async()=>{
+    const candidates=await resolveIdentifier('videos:'+keyword.toLowerCase(),async()=>{
       const url=new URL('https://www.bing.com/videos/search');
       url.searchParams.set('q',keyword+' site:tiktok.com');
       const html=await publicPage(url,'Indeks video Bing');
       if(!/id=["']b_content["']|class=["'][^"']*\bmc_vtvc\b/i.test(html))throw fail('Indeks video belum menyediakan halaman hasil. Coba lagi nanti.',502);
       const matches=html.matchAll(/https?:\/\/(?:www\.)?tiktok\.com\/(@[\w.-]+\/video\/\d{5,24})(?=["'&?#<\s]|$)/gi);
-      return [...new Set(Array.from(matches,m=>'https://www.tiktok.com/'+m[1]))].slice(0,60);
+      const titles=new Map();
+      for(const card of html.split(/\bmmeta="/i).slice(1)){
+        const raw=card.match(/&quot;murl&quot;:&quot;(https:\/\/www\.tiktok\.com\/@[\w.-]+\/video\/\d{5,24})&quot;/i)?.[1];
+        const title=card.match(/class="mc_vtvc_title\b[^"]*"[^>]*\btitle="([^"]+)"/i)?.[1] || card.match(/<img\b[^>]*\balt="([^"]+)"/i)?.[1];
+        if(raw && title)titles.set(raw,text(title.replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/&amp;/g,'&')));
+      }
+      return [...new Set(Array.from(matches,m=>'https://www.tiktok.com/'+m[1]))].slice(0,60).map(url=>({url,title:titles.get(url)}));
     });
-    const start=Number(cursor),end=Math.min(start+5,links.length);
-    const results=await Promise.allSettled(links.slice(start,end).map(readVideo));
+    const start=Number(cursor),end=Math.min(start+5,candidates.length);
+    const results=await Promise.allSettled(candidates.slice(start,end).map(async({url,title})=>{
+      try{return await readVideo(url);}
+      catch(error){
+        if(!title)throw error;
+        const [,author,id]=new URL(url).pathname.match(/^\/@([\w.-]+)\/video\/(\d+)$/);
+        const date=Number(BigInt(id)>>32n)*1000;
+        return {url,title,author,date,image:'',views:null,likes:null,comments:null,indexed:true};
+      }
+    }));
     const items=results.filter(row=>row.status==='fulfilled').map(row=>row.value);
     if(results.length && !items.length)throw results[0].reason;
-    return {items,next:end<links.length?String(end):null};
+    return {items,next:end<candidates.length?String(end):null};
   }
   const memo=new Map();
   async function search(input) {

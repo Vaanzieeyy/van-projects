@@ -142,3 +142,15 @@ test('pembatasan indeks video ditampilkan sebagai kesalahan pencarian',async()=>
   const service=socialService({env:{},request:async()=>new Response('Rate limited',{status:429})});
   await assert.rejects(service.search({platform:'TikTok',keyword:'koper kabin'}),{status:429});
 });
+test('hasil keyword tetap tersedia ketika halaman video tidak memberi detail',async()=>{
+  const id='7704341027481455880',url='https://www.tiktok.com/@brand/video/'+id;
+  const service=socialService({env:{},now:()=>Date.UTC(2030,0),request:async target=>{
+    if(new URL(target).hostname==='www.bing.com')return new Response('<main id="b_content"><div mmeta="{&quot;murl&quot;:&quot;'+url+'&quot;}"><img alt="Review koper kabin"></div></main>');
+    return new Response('Detail tidak tersedia');
+  }});
+  const result=await service.search({platform:'TikTok',keyword:'koper kabin'});
+  assert.equal(result.rows[0].url,url);
+  assert.equal(result.rows[0].title,'Review koper kabin');
+  assert.equal(result.rows[0].views,null);
+  assert.equal(result.rows[0].indexed,true);
+});
