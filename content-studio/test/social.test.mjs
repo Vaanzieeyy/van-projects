@@ -5,36 +5,30 @@ import {applyChange,workspaceState,profiles} from '../state.mjs';
 const now=Date.parse('2026-11-28T03:00:00Z');
 const current=()=>now;
 const make=(id,h,views)=>({id,desc:'koper kabin '+id,author:{uniqueId:'brand'},createTime:(now-h*3600000)/1000,stats:{playCount:views,commentCount:0}});
-test('keyword, periode dan kecepatan TikTok memakai hasil provider dan cache',async()=>{
+const publicUrl='https://www.tiktok.com/@brand/video/12345679';
+function videoPage(video){
+  const data={__DEFAULT_SCOPE__:{'webapp.video-detail':{itemInfo:{itemStruct:video}}}};
+  return new Response('<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">'+JSON.stringify(data)+'</script>');
+}
+test('tautan video publik membaca metrik dari halaman dan memakai cache',async()=>{
   let calls=0;
-  const service=socialService({env:{TIKAPI_KEY:'unit-test'},now:current,request:async(url,opts)=>{
-    assert.equal(new URL(url).searchParams.get('query'),'koper');assert.equal(opts.headers['X-API-KEY'],'unit-test');calls++;
-    return Response.json({itemList:[make('12345679',10,5000),make('12345678',1,100),make('12345670',48,9999)]});
+  const service=socialService({env:{TIKAPI_KEY:'unused'},now:current,request:async(url,options)=>{
+    assert.equal(url,publicUrl);assert.equal(options.headers,undefined);calls++;
+    return videoPage(make('12345679',10,5000));
   }});
-  const q={platform:'TikTok',keyword:'koper',days:1};
+  const q={platform:'TikTok',keyword:publicUrl+'?tracking=1',days:1};
   const result=await service.search(q);
-  assert.deepEqual(result.rows.map(v=>v.rate),[100,500]);
+  assert.equal(result.rows[0].rate,500);
   assert.equal(result.rows[0].comments,0);
-  assert.equal((await service.search({...q,days:7})).rows.length,3);
-  assert.equal((await service.search({...q,days:0.25})).rows.length,1);
+  assert.equal(result.rows[0].likes,null);
+  assert.equal((await service.search({...q,days:0.25})).rows.length,0);
   assert.equal(calls,1);
 });
-test('TikAPI video search sends nextCursor for subsequent pages',async()=>{
-  const service=socialService({env:{TIKAPI_KEY:' fixture-key '},now:current,request:async(url,options)=>{
-    const u=new URL(url);
-    assert.equal(u.pathname,'/public/search/videos');
-    assert.equal(options.headers['X-API-KEY'],'fixture-key');
-    if(!u.searchParams.has('nextCursor'))return Response.json({data:[{aweme_info:make('12345678',1,100)}],nextCursor:'page+2='});
-    assert.equal(u.searchParams.get('nextCursor'),'page+2=');
-    assert.equal(u.searchParams.has('offset'),false);
-    return Response.json({data:[{aweme_info:make('12345679',2,500)}],hasMore:false});
-  }});
-  const query={platform:'TikTok',keyword:'koper',days:1};
-  const first=await service.search(query);
-  assert.equal(first.nextCursor,'page+2=');
-  const second=await service.search({...query,cursor:first.nextCursor});
-  assert.match(second.rows[0].url,/12345679$/);
-  assert.equal(second.nextCursor,null);
+test('detail tidak tersedia jika halaman berisi verifikasi atau video lain',async()=>{
+  for(const response of [new Response('Verifikasi'),videoPage(make('12345678',1,0))]){
+    const service=socialService({env:{},request:async()=>response});
+    await assert.rejects(service.search({platform:'TikTok',keyword:publicUrl}),{status:502});
+  }
 });
 test('TikAPI key check returns only a classified status',async()=>{
   const responses=[

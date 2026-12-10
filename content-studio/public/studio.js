@@ -639,6 +639,7 @@ function feedQuery(){
   return {platform:feed.platform,mode:handle?'account':'keyword',keyword,days:0};
 }
 function sourceLink({platform,mode,keyword}){
+  if(platform==='TikTok' && /^https:\/\/www\.tiktok\.com\/@[\w.-]+\/video\/\d+\/?$/.test(keyword))return keyword;
   const term=encodeURIComponent(keyword);
   if(platform==='PeerTube')return 'https://sepiasearch.org/search?search='+term;
   if(platform==='TikTok via Bluesky')return 'https://bsky.app/search?q='+encodeURIComponent(keyword+' domain:tiktok.com');
@@ -660,7 +661,7 @@ function feedPage(){
     `<section class="direct-feed"><div class="feed-controls"><div class="feed-platforms" role="group" aria-label="Platform">${['TikTok','Instagram','Threads','X'].map(p=>`<button type="button" data-feed-platform="${p}" aria-pressed="${feed.platform===p}">${platformLogo(p)}${p}</button>`).join('')}</div>
     <select id="feed-brand" aria-label="Brand kompetitor">${options([['','Topik koper'],...db.competitors.map(b=>[b.id,b.name])],feed.brand)}</select></div>
     <form class="watch-search" id="feed-keyword"><label>Cari unggahan<input name="keyword" maxlength="80" required value="${esc(feed.topic)}"></label><button class="button primary">Cari</button></form>
-    <details class="paste-video"><summary>Putar tautan video TikTok</summary><form class="watch-search" id="feed-paste"><label>Tautan lengkap TikTok<input type="url" name="url" required placeholder="https://www.tiktok.com/@akun/video/…"></label><button class="button">Putar video</button></form></details>
+    <details class="paste-video"><summary>Ambil data atau putar video TikTok</summary><form class="watch-search" id="feed-paste"><label>Tautan lengkap TikTok<input type="url" name="url" required placeholder="https://www.tiktok.com/@akun/video/…"></label><button class="button" name="action" value="read">Ambil data publik</button><button class="button">Putar video</button></form></details>
     <div id="feed-stream">${feedStream()}</div></section>`;
 }
 function tagTrends(rows){
@@ -680,7 +681,7 @@ function feedStream(){
   const note=db.demo?'Buka platform untuk melihat unggahan terbaru dari versi offline.':feed.message;
   const rows=[...(r?.rows||[])].sort(byPublication);
   return `<div class="feed-source"><div><strong>${esc(q.mode==='account'?'@'+q.keyword:q.keyword)}</strong><small>${r?'Diambil '+completedDate(r.fetchedAt):'Sumber · '+q.platform}</small></div>${source}</div>
-  ${q.platform==='PeerTube'?'<p class="social-caption">Video publik dari indeks Sepia Search · tanpa token.</p>':q.platform==='TikTok via Bluesky'?'<p class="social-caption">Tautan video TikTok yang dibagikan di Bluesky · waktu dan penulis mengacu pada postingan Bluesky.</p>':''}
+  ${q.platform==='PeerTube'?'<p class="social-caption">Video publik dari indeks Sepia Search · tanpa token.</p>':(q.platform==='TikTok via Bluesky' || (q.platform==='TikTok' && q.mode==='keyword' && !q.keyword.startsWith('https://')))?'<p class="social-caption">Tautan video TikTok yang dibagikan di Bluesky · waktu dan penulis mengacu pada postingan Bluesky.</p>':''}
   ${feed.pending?searchLoading(q.platform,feed.loadingMore):''}
   ${note?`<p role="status" class="feed-notice">${esc(note)}</p>`:''}
   <p class="social-caption">Terbaru dahulu · Diperbarui setiap menit saat Feed dibuka.</p>
@@ -775,7 +776,7 @@ async function readPlatformConfig() {
 }
 function configHelp() {
   if(db?.profile.role!=='head')return '';
-  const list=(platformConfig?.connections??[]).map(([name,ready,keys])=>`<li><strong>${esc(name)}</strong> · ${ready?'Kredensial terpasang, belum diuji':'Opsional · belum terpasang'}<br><code>${esc(keys)}</code>
+  const list=(platformConfig?.connections??[]).map(([name,ready,keys])=>`<li><strong>${esc(name)}</strong> · ${!keys?'Tanpa langganan':ready?'Kredensial terpasang, belum diuji':'Opsional · belum terpasang'}<br><code>${esc(keys)}</code>
     ${keys==='TIKAPI_KEY'&&ready?'<br><button class="button" type="button" data-check-tikapi>Periksa key TikAPI</button> <output aria-live="polite"></output>':''}</li>`).join('');
   return `<details class="connection-help"><summary>Koneksi platform</summary>${list?'<ul>'+list+'</ul>':'<p>Status koneksi belum tersedia.</p>'}</details>`;
 }
@@ -790,7 +791,7 @@ async function checkTikapi(button){
       rejected:'TikAPI menolak key. Periksa key dan izin di dashboard TikAPI.',
       inactive:'Key kedaluwarsa atau langganan TikAPI tidak aktif.',
       limited:'Kuota TikAPI tercapai. Coba setelah kuota tersedia.',
-      accepted:'TikAPI menerima key. Jalankan pencarian TikTok untuk menguji akses pencarian.'
+      accepted:'TikAPI menerima key lama. Feed menggunakan data publik.'
     })[status]||'TikAPI belum dapat memeriksa key. Coba lagi nanti.';
   }catch(error){output.textContent=error.message;}
   finally{button.disabled=false;}
@@ -827,6 +828,7 @@ function socialResults() {
   const display=result.rows.map((v,index)=>({v,index}));
   return `${s.pending?searchLoading(s.platform,s.loadingMore):''}<div class="social-summary"><strong>${esc(result.keyword)} · ${result.rows.length} unggahan</strong><span>${completedDate(result.fetchedAt)} · ${result.days?(result.days*24)+' jam terakhir':'Semua tanggal'}</span></div>
     ${s.error?'<p class="feed-notice" role="status">'+esc(s.error)+'</p>':''}
+    ${result.source==='Bluesky'?'<p class="social-caption">Penulis dan tanggal merujuk pada unggahan Bluesky yang membagikan tautan TikTok.</p>':''}
     <p class="social-caption">${movement?'Selisih pada kartu membandingkan dua pembaruan dari sumber yang sama.':'Kenaikan terbaru tersedia setelah dua pembaruan untuk unggahan yang sama.'} Rata-rata ${basis} memakai pembagi minimal satu jam.</p>
     ${nativeSearch()}<div class="post-grid media-rail" tabindex="0" aria-label="Geser hasil riset">${display.map(({v,index})=>{
       const brief=db.research.find(r=>r.source===v.url);
@@ -1473,7 +1475,12 @@ app.addEventListener('click',e=>{
   if(target.hasAttribute('data-cancel-video')){videoJob?.abort();return;}
   if(target.hasAttribute('data-feed-more')){startFeed(true,true);return;}
   if(target.dataset.watch){feed.platform=target.dataset.watch;resetFeed();location.hash='feed';return;}
-  if(target.dataset.playUrl){const src=playerUrl(target.dataset.playUrl,target.dataset.playerPlatform);if(src)playVideo(src);return;}
+  if(target.dataset.playUrl){const src=playerUrl(target.dataset.playUrl,target.dataset.playerPlatform);if(src && event.submitter?.value==='read'){
+      if(db.demo){notify('Masuk ke workspace online untuk mengambil data publik.');return;}
+      const url=new URL(new FormData(event.target).get('url'));
+      feed.platform='TikTok';feed.brand='';feed.topic='https://www.tiktok.com'+url.pathname;
+      resetFeed();render();startFeed(true);return;
+    }if(src)playVideo(src);return;}
   if(target.hasAttribute('data-feed-refresh')){startFeed(true);return;}
   if(target.dataset.researchTab) {resetSocial();researchTab=target.dataset.researchTab;render();return;}
   if(target.dataset.decision){saveProfile({action:target.dataset.decision,user:target.dataset.user,requestId:target.dataset.request});return;}

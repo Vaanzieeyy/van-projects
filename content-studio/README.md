@@ -91,7 +91,7 @@ Gunakan **marketingkuv1 → Environment Variables → Production**, simpan varia
 
 | Kegunaan | Variabel dan akses |
 |---|---|
-| Pencarian video TikTok dan feed publik kompetitor | `TIKAPI_KEY` dari akun [TikAPI](https://tikapi.io/). Penyedia pihak ketiga ini mendukung public search, profil, dan posts. Pencarian dan pembaruan otomatis menggunakan kuota paket provider. |
+| Video TikTok dan feed publik kompetitor | Tanpa langganan. Tautan video dan profil memakai halaman publik TikTok. Pencarian kata kunci memakai tautan yang terindeks di Bluesky. |
 | Metrik video TikTok milik brand | `TIKTOK_ACCESS_TOKEN`, user access token untuk akun brand dari aplikasi [TikTok Display API](https://developers.tiktok.com/doc/display-api-overview/). Aktifkan izin `video.list` dan dapatkan persetujuan pemilik akun melalui Login Kit. Ganti atau perbarui token sebelum kedaluwarsa. |
 | Instagram hashtag, profil bisnis kompetitor dan insight brand | `META_ACCESS_TOKEN` dan `INSTAGRAM_BUSINESS_ID`. Gunakan [Instagram API with Facebook Login](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/) untuk akun profesional yang terhubung ke Facebook Page. Gunakan user token dengan akses ke Page, `instagram_basic`, `pages_read_engagement`, dan `instagram_manage_insights` untuk insight. Pencarian hashtag publik membutuhkan persetujuan fitur Instagram Public Content Access sesuai penggunaan dan mode aplikasi. Perhatikan batas pencarian hashtag unik Meta. ID adalah IG User ID numerik. Versi Graph default v23.0 dapat diatur melalui `META_GRAPH_VERSION`. |
 
@@ -105,7 +105,7 @@ Setelah ada dua pengambilan berbeda pada pencarian aktif, pilih **Kenaikan sejak
 
 Di **Feed**, pilih TikTok, Threads, X, atau Instagram. Feed memeriksa hasil pencarian baru setiap 60 detik ketika halaman terbuka dan aktif. Gulir untuk memuat halaman berikutnya jika sumber menyediakan kursor. Waktu munculnya unggahan bergantung pada pengindeksan dan kuota platform. Saat membaca unggahan lama, klik pemberitahuan unggahan baru untuk kembali ke atas.
 
-Untuk Threads, simpan token pengguna dengan izin `threads_keyword_search` sebagai `THREADS_ACCESS_TOKEN`. Untuk X, simpan bearer token dari proyek dengan akses recent search sebagai `X_BEARER_TOKEN`. Untuk TikTok, gunakan `TIKAPI_KEY`. Simpan di environment Production dan redeploy setelah perubahan. Tautan pencarian asli tersedia di setiap platform.
+Untuk Threads, simpan token pengguna dengan izin `threads_keyword_search` sebagai `THREADS_ACCESS_TOKEN`. Untuk X, simpan bearer token dari proyek dengan akses recent search sebagai `X_BEARER_TOKEN`. Simpan di environment Production dan redeploy setelah perubahan. Tautan pencarian asli tersedia di setiap platform.
 
 ### Shayla
 

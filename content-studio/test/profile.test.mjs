@@ -15,12 +15,16 @@ test('nama tampilan melalui persetujuan, login dan PIC stabil',()=>{
   assert.throws(()=>change('vanza',review),{status:409});
   assert.throws(()=>change('reva',{action:'photo',photo:'javascript:alert(1)'}),{status:400});
 });
-test('semua tanggal, hasil ke-26 dan kursor lanjutan tersedia',async()=>{
-  const service=socialService({env:{TIKAPI_KEY:'test'},request:async url=>{
-    const offset=Number(new URL(url).searchParams.get('nextCursor')||0);
-    return Response.json({itemList:Array.from({length:30},(_,i)=>({id:String(100000+i+offset),desc:'koper kabin',author:{uniqueId:'brand'},createTime:1500000000})),hasMore:!offset,nextCursor:'30'});
+test('profil publik hanya mengambil video dari akun yang diminta',async()=>{
+  const url='https://www.tiktok.com/@brand/video/123456789';
+  const calls=[];
+  const service=socialService({env:{},request:async path=>{
+    calls.push(path);
+    if(path.endsWith('/embed/@brand'))return new Response('<a href="'+url+'?ref=embed"></a><a href="https://www.tiktok.com/@other/video/3456789"></a>');
+    const data={__DEFAULT_SCOPE__:{'webapp.video-detail':{itemInfo:{itemStruct:{id:'123456789',author:{uniqueId:'brand'},createTime:1500000000}}}}};
+    return new Response('<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">'+JSON.stringify(data)+'</script>');
   }});
-  const query={platform:'TikTok',keyword:'koper'};
-  const a=await service.search(query);assert.equal(a.rows.length,30);
-  const b=await service.search({...query,cursor:a.nextCursor});assert.notEqual(a.rows[0].url,b.rows[0].url);assert.equal(b.nextCursor,null);
+  const result=await service.search({platform:'TikTok',mode:'account',keyword:'brand'});
+  assert.deepEqual(calls,['https://www.tiktok.com/embed/@brand',url]);
+  assert.deepEqual(result.rows.map(row=>row.url),[url]);
 });

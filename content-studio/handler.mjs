@@ -171,9 +171,9 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
           const answer=await answerShayla(input,workspace,{
             publicationReport:()=>zernioReport(workspace.content,zernioView(db)),
             searchPosts:async keyword=>{
-              const provider=social.dashboard().tiktokSearch?'TikTok':'PeerTube';
+              const provider='TikTok';
               const result=await social.search({platform:provider,keyword,mode:'keyword',days:30});
-              return {platform:provider,diambil:result.fetchedAt,hasil:result.rows.slice(0,5).map(r=>({judul:r.title,sumber:r.url,tayangan:r.views,terbit:r.publishedAt}))};
+              return {platform:result.source,diambil:result.fetchedAt,hasil:result.rows.slice(0,5).map(r=>({judul:r.title,sumber:r.url,tayangan:r.views,terbit:r.publishedAt}))};
             },
             receive:content=>store().change(current=>{
               const actor=auth.profileIn(req,current);
@@ -205,7 +205,7 @@ export function studioHandler({store, secureCookie=false, passwords={}, staticRe
           if(req.method==='POST')return send(200,{status:await social.checkTikapi()});
           const c=social.dashboard();
           return send(200,{connections:[
-            ['TikTok · pencarian',c.tiktokSearch,'TIKAPI_KEY'],['TikTok · akun brand',c.tiktokTracking,'TIKTOK_ACCESS_TOKEN'],
+            ['TikTok · data publik',true,''],['TikAPI lama (opsional)',c.tikapiConfigured,'TIKAPI_KEY'],['TikTok · akun brand',c.tiktokTracking,'TIKTOK_ACCESS_TOKEN'],
             ['Threads',c.threads,'THREADS_ACCESS_TOKEN'],['X',c.x,'X_BEARER_TOKEN'],
             ['Instagram',c.instagram,'META_ACCESS_TOKEN + INSTAGRAM_BUSINESS_ID']
           ]});
