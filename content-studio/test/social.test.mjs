@@ -114,3 +114,31 @@ test('Threads keeps text-only posts and ordered album slides',async()=>{
  const {rows}=await api.search({platform:'Threads',keyword:'koper'});
  assert.deepEqual(rows.map(r=>r.album.length),[0,2]);assert.match(rows[1].album[1].url,/second/);
 });
+
+test('keyword TikTok memakai indeks video dengan halaman lanjutan dan metrik asli',async()=>{
+  const ids=['100001','100002','100003','100004','100005','100006'];
+  const links=ids.map(id=>'https://www.tiktok.com/@brand/video/'+id);
+  let indexRequests=0;
+  const service=socialService({env:{},now:current,request:async url=>{
+    if(new URL(url).hostname==='www.bing.com'){
+      assert.equal(new URL(url).searchParams.get('q'),'koper kabin site:tiktok.com');
+      indexRequests++;
+      return new Response('<main id="b_content">'+[...links,links[0]].map(link=>'<a href="'+link+'">video</a>').join('')+'</main>');
+    }
+    assert.ok(links.includes(url));
+    return videoPage(make(url.split('/').pop(),1,90));
+  }});
+  const query={platform:'TikTok',mode:'keyword',keyword:'koper kabin',days:0};
+  const page=await service.search(query);
+  assert.equal(page.source,'Bing Video');
+  assert.deepEqual(page.rows.map(v=>v.views),[90,90,90,90,90]);
+  const next=await service.search({...query,cursor:page.nextCursor});
+  assert.equal(next.rows[0].url,links[5]);
+  assert.equal(next.nextCursor,null);
+  assert.equal(indexRequests,1);
+});
+
+test('pembatasan indeks video ditampilkan sebagai kesalahan pencarian',async()=>{
+  const service=socialService({env:{},request:async()=>new Response('Rate limited',{status:429})});
+  await assert.rejects(service.search({platform:'TikTok',keyword:'koper kabin'}),{status:429});
+});

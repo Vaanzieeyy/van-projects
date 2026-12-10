@@ -97,15 +97,15 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
     }
     return value;
   }
-  async function publicPage(url){
+  async function publicPage(url,source='TikTok'){
     try {
       const res=await request(url,{redirect:'error',signal:AbortSignal.timeout(8000)});
-      if(res.status===429)throw fail('TikTok membatasi permintaan sementara.',429);
-      if(!res.ok)throw fail('Halaman TikTok tidak tersedia untuk publik.',502);
+      if(res.status===429)throw fail(source+' membatasi permintaan sementara.',429);
+      if(!res.ok)throw fail('Halaman '+source+' tidak tersedia untuk publik.',502);
       return await res.text();
     } catch(error){
       if(error.status)throw error;
-      throw fail('Halaman TikTok belum merespons. Coba lagi nanti.',502);
+      throw fail(source+' belum merespons. Coba lagi nanti.',502);
     }
   }
   async function readVideo(url){
@@ -117,6 +117,22 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
     if(video?.id!==url.split('/').pop() || !(Number(video.createTime)>0))throw fail('Detail video belum tersedia di halaman publik TikTok.',502);
     const stats=video.stats??{};
     return {url,author:text(video.author?.uniqueId),title:text(video.desc)||'Video TikTok',date:Number(video.createTime)*1000,image:imageUrl(video.video?.cover),views:count(stats.playCount),likes:count(stats.diggCount),comments:count(stats.commentCount)};
+  }
+  async function keywordVideos(keyword,cursor){
+    if(cursor && !/^\d{1,3}$/.test(cursor))throw fail('Halaman video tidak valid.');
+    const links=await resolveIdentifier('videos:'+keyword.toLowerCase(),async()=>{
+      const url=new URL('https://www.bing.com/videos/search');
+      url.searchParams.set('q',keyword+' site:tiktok.com');
+      const html=await publicPage(url,'Indeks video Bing');
+      if(!/id=["']b_content["']|class=["'][^"']*\bmc_vtvc\b/i.test(html))throw fail('Indeks video belum menyediakan halaman hasil. Coba lagi nanti.',502);
+      const matches=html.matchAll(/https?:\/\/(?:www\.)?tiktok\.com\/(@[\w.-]+\/video\/\d{5,24})(?=["'&?#<\s]|$)/gi);
+      return [...new Set(Array.from(matches,m=>'https://www.tiktok.com/'+m[1]))].slice(0,60);
+    });
+    const start=Number(cursor),end=Math.min(start+5,links.length);
+    const results=await Promise.allSettled(links.slice(start,end).map(readVideo));
+    const items=results.filter(row=>row.status==='fulfilled').map(row=>row.value);
+    if(results.length && !items.length)throw results[0].reason;
+    return {items,next:end<links.length?String(end):null};
   }
   const memo=new Map();
   async function search(input) {
@@ -150,7 +166,8 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
           }).filter(Boolean);
           return {next:data.data.length && start+data.data.length<data.total?String(start+data.data.length):null,items};
         }
-        if(platform==='TikTok via Bluesky' || (platform==='TikTok' && mode==='keyword' && !videoLink)){
+        if(platform==='TikTok' && mode==='keyword' && !videoLink)return keywordVideos(keyword,cursor);
+        if(platform==='TikTok via Bluesky'){
           const url=new URL('https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts');
           url.search=new URLSearchParams({q:keyword,domain:'tiktok.com',sort:'latest',limit:'50',...(cursor?{cursor}:{})});
           const data=await remote(url);
@@ -245,7 +262,7 @@ export function socialService({env=process.env,request=fetch,now=Date.now}={}) {
       const n=['TikTok','PeerTube'].includes(platform)?v.views:v.comments;
       return {...v,publishedAt:new Date(v.date).toISOString(),rate:n===null?null:n/Math.max(1,(entry.time-v.date)/hour)};
     }).sort((a,b)=>b.date-a.date || a.url.localeCompare(b.url));
-    return {platform,source:platform==='TikTok' && !videoLink && mode==='keyword'?'Bluesky':platform,mode,keyword:mode==='account'?'@'+keyword:platform==='Instagram'?'#'+tag:keyword,days,rows,nextCursor:raw.next && raw.next!==cursor?raw.next:null,sourceCount:raw.items.length,offTopic:usable.length-scoped.length,usableCount:scoped.length,fetchedAt:new Date(entry.time).toISOString()};
+    return {platform,source:platform==='TikTok' && !videoLink && mode==='keyword'?'Bing Video':platform,mode,keyword:mode==='account'?'@'+keyword:platform==='Instagram'?'#'+tag:keyword,days,rows,nextCursor:raw.next && raw.next!==cursor?raw.next:null,sourceCount:raw.items.length,offTopic:usable.length-scoped.length,usableCount:scoped.length,fetchedAt:new Date(entry.time).toISOString()};
   }
   async function uploads(platform) {
     if(platform==='TikTok') {

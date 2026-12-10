@@ -91,7 +91,7 @@ Gunakan **marketingkuv1 → Environment Variables → Production**, simpan varia
 
 | Kegunaan | Variabel dan akses |
 |---|---|
-| Video TikTok dan feed publik kompetitor | Tanpa langganan. Tautan video dan profil memakai halaman publik TikTok. Pencarian kata kunci memakai tautan yang terindeks di Bluesky. |
+| Video TikTok dan feed publik kompetitor | Tanpa langganan. Tautan video dan profil memakai halaman publik TikTok. Pencarian kata kunci memakai indeks Bing Video dan membaca detail video publik langsung dari TikTok. |
 | Metrik video TikTok milik brand | `TIKTOK_ACCESS_TOKEN`, user access token untuk akun brand dari aplikasi [TikTok Display API](https://developers.tiktok.com/doc/display-api-overview/). Aktifkan izin `video.list` dan dapatkan persetujuan pemilik akun melalui Login Kit. Ganti atau perbarui token sebelum kedaluwarsa. |
 | Instagram hashtag, profil bisnis kompetitor dan insight brand | `META_ACCESS_TOKEN` dan `INSTAGRAM_BUSINESS_ID`. Gunakan [Instagram API with Facebook Login](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/) untuk akun profesional yang terhubung ke Facebook Page. Gunakan user token dengan akses ke Page, `instagram_basic`, `pages_read_engagement`, dan `instagram_manage_insights` untuk insight. Pencarian hashtag publik membutuhkan persetujuan fitur Instagram Public Content Access sesuai penggunaan dan mode aplikasi. Perhatikan batas pencarian hashtag unik Meta. ID adalah IG User ID numerik. Versi Graph default v23.0 dapat diatur melalui `META_GRAPH_VERSION`. |
 

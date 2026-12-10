@@ -681,7 +681,7 @@ function feedStream(){
   const note=db.demo?'Buka platform untuk melihat unggahan terbaru dari versi offline.':feed.message;
   const rows=[...(r?.rows||[])].sort(byPublication);
   return `<div class="feed-source"><div><strong>${esc(q.mode==='account'?'@'+q.keyword:q.keyword)}</strong><small>${r?'Diambil '+completedDate(r.fetchedAt):'Sumber · '+q.platform}</small></div>${source}</div>
-  ${q.platform==='PeerTube'?'<p class="social-caption">Video publik dari indeks Sepia Search · tanpa token.</p>':(q.platform==='TikTok via Bluesky' || (q.platform==='TikTok' && q.mode==='keyword' && !q.keyword.startsWith('https://')))?'<p class="social-caption">Tautan video TikTok yang dibagikan di Bluesky · waktu dan penulis mengacu pada postingan Bluesky.</p>':''}
+  ${q.platform==='PeerTube'?'<p class="social-caption">Video publik dari indeks Sepia Search · tanpa token.</p>':(q.platform==='TikTok' && q.mode==='keyword' && !q.keyword.startsWith('https://'))?'<p class="social-caption">Video TikTok dari indeks Bing Video. Detail dan metrik berasal dari halaman video publik.</p>':q.platform==='TikTok via Bluesky'?'<p class="social-caption">Tautan video TikTok yang dibagikan di Bluesky · waktu dan penulis mengacu pada postingan Bluesky.</p>':''}
   ${feed.pending?searchLoading(q.platform,feed.loadingMore):''}
   ${note?`<p role="status" class="feed-notice">${esc(note)}</p>`:''}
   <p class="social-caption">Terbaru dahulu · Diperbarui setiap menit saat Feed dibuka.</p>
@@ -828,7 +828,7 @@ function socialResults() {
   const display=result.rows.map((v,index)=>({v,index}));
   return `${s.pending?searchLoading(s.platform,s.loadingMore):''}<div class="social-summary"><strong>${esc(result.keyword)} · ${result.rows.length} unggahan</strong><span>${completedDate(result.fetchedAt)} · ${result.days?(result.days*24)+' jam terakhir':'Semua tanggal'}</span></div>
     ${s.error?'<p class="feed-notice" role="status">'+esc(s.error)+'</p>':''}
-    ${result.source==='Bluesky'?'<p class="social-caption">Penulis dan tanggal merujuk pada unggahan Bluesky yang membagikan tautan TikTok.</p>':''}
+    ${result.source==='Bing Video'?'<p class="social-caption">Sumber pencarian: Bing Video. Penulis, tanggal, dan metrik berasal dari halaman TikTok.</p>':''}
     <p class="social-caption">${movement?'Selisih pada kartu membandingkan dua pembaruan dari sumber yang sama.':'Kenaikan terbaru tersedia setelah dua pembaruan untuk unggahan yang sama.'} Rata-rata ${basis} memakai pembagi minimal satu jam.</p>
     ${nativeSearch()}<div class="post-grid media-rail" tabindex="0" aria-label="Geser hasil riset">${display.map(({v,index})=>{
       const brief=db.research.find(r=>r.source===v.url);
